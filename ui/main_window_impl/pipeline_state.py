@@ -606,6 +606,9 @@ class MainWindowPipelineStateMixin(PipelineStateBase):
         raw = self._normalize_subtitle_text_for_option(
             payload.get("raw") or payload.get("text") or ""
         ).strip()
+        if len(raw) > int(Config.FALLBACK_INTERNAL_RAW_MAX_CHARS):
+            # 본회의 preserveFullRaw처럼 내부 창을 넘는 원본이 얼마나 오는지 측정한다.
+            self._record_fallback_quality("oversized_raw_inputs")
         source_mode = str(
             payload.get("source_mode") or payload.get("sourceMode") or ""
         ).strip()
@@ -643,6 +646,9 @@ class MainWindowPipelineStateMixin(PipelineStateBase):
         force_refresh = False
 
         if event.rows:
+            if isinstance(self.__dict__.get("_fallback_commit_candidate"), dict):
+                # stable row와 대기 중 fallback 후보가 겹친 횟수를 측정한다.
+                self._record_fallback_quality("stable_row_pending_fallback_drops")
             self._clear_fallback_commit_candidate()
             for row_change in reconciliation.row_changes:
                 live_row = get_live_row(self.live_capture_ledger, row_change.key)

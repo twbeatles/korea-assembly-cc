@@ -10,10 +10,12 @@
 
 2026-11-07 감사 후속: worker preview는 매번 완전한 DOM 창 probe이므로, sequence gap 뒤 도착한 preview를 버리지 않고 `_preview_held_by_run`에 보관했다가 coalesced snapshot과 함께 sequence 순서로 적용한다(`_drain_held_previews`, 매 큐 tick·stop/terminal barrier). 이미 반영한 sequence보다 오래된 coalesced snapshot은 적용하지 않는다. runtime archive `owner.json`은 프로세스 생성 marker(`process_marker`, Windows `GetProcessTimes`/Linux `/proc` starttime)를 기록하고, PID가 살아 있어도 marker가 다르면 소유자 종료로 판정한다(marker 없는 기존 lease는 PID 판정 유지). legacy `error`/`subtitle_not_found` handler도 `finished`와 같은 `_finalize_terminal_capture_state`를 쓴다. 회귀: `tests/test_audit_followup_20261107.py`.
 
+2026-11-29 감사 후속: manifest가 가리키는 segment 파일이 없으면 렌더·검색 경로만 관대 로더(`_load_runtime_segment_entries_or_skip`)로 건너뛰고(경고 1회 + `runtime_segment_skips` 기록), 내보내기·세션 저장·hydrate는 엄격 실패를 유지해 손상분이 조용히 부분 결과로 둔갑하지 않게 한다. 손상 archive 회귀 테스트는 렌더 직접 호출 assert로 타이머 비의존화했다. 추정 2건 종결용 카운터(`stable_row_pending_fallback_drops`, `oversized_raw_inputs`)를 추가했고, 읽기 경로 계산은 `core/runtime_window.py` 순수 함수로 분리했다(locator 정규화·창 구간 선택·슬라이스·경로 해석·세션 순회; mixin은 상태·캐시·I/O 경계만 담당). 합성 이벤트 측정 `scripts/measure_pipeline_timing.py`에 `--live-url/--live-seconds` 실측 모드를 추가했다. 회귀: `tests/test_audit_followup_20261129.py`, `tests/test_runtime_segment_policy.py`, `tests/test_runtime_window.py`, `tests/test_missing_archive...`(타이머 비의존화).
+
 최신 감사·검증 기준은 [PROJECT_AUDIT.md](PROJECT_AUDIT.md)의 후속 구현 기록을 참고한다. 과거 개별 감사 문서는 Git 이력에 보존하며, 아래 버전별 테스트 수치는 당시 기록이다. 2026-11-03 수정에는 실시간 commit 전달, archive 무결성, 관측 identity, JSON 제한·취소, updater 복구, HWP 원본 보존, 검색 UTF-16, 프리셋 rollback/충돌 확인, stale reflow 거절, strict 병합, 복구 사전검사가 포함된다. 파이프라인 suffix 코어 의미와 배포 버전은 유지한다.
 
 - **목표**: 국회 의사중계 웹사이트에서 AI 자막을 실시간으로 추출하고 저장
-- **버전**: v16.14.17
+- **버전**: v16.14.18
 - **핵심 가치**: 
   - **실시간 스트리밍 자막** (stable row 즉시, 일반 자막 fallback 은 안정 관측 400ms·최대 2초 안 commit)
   - 안정적인 멀티스레딩 아키텍처
@@ -260,7 +262,14 @@ korea-assembly-cc/
 | `_show_db_history()` | **세션 히스토리 조회 (#26)** |
 | `_show_db_search()` | **자막 통합 검색 (#26)** |
 
-## 6. 최신 변경 요약 (v16.14.17 기준)
+## 6. 최신 변경 요약 (v16.14.18 기준)
+
+### PROJECT_AUDIT 후속: 손상 archive 격리·진단 카운터·읽기 경로 분리 (v16.14.18, 2026-11-29)
+- **손상 segment 격리**: 렌더·검색 경로가 manifest에 적힌 파일이 없어도 예외로 멈추지 않고 건너뛴다(경고 1회 + `runtime_segment_skips`). 내보내기·세션 저장·hydrate는 원본 보존과 함께 실패를 알린다.
+- **진단 카운터**: `stable_row_pending_fallback_drops`(stable 수신 시 대기 후보 존재), `oversized_raw_inputs`(4KB 초과 원본). 실사이트 빈도 측정용.
+- **읽기 경로 분리**: `core/runtime_window.py` 신설. locator·창 구간·슬라이스·경로·세션 순회를 순수 함수로 옮기고 mixin은 상태·캐시·I/O만 담당(메서드명·시그니처 유지).
+- **측정 스크립트**: `scripts/measure_pipeline_timing.py`에 `--live-url/--live-seconds` 실측 모드 추가(URL 정책 검증·임시 저장소 격리·bounded 종료).
+- **회귀**: `tests/test_audit_followup_20261129.py`, `tests/test_runtime_segment_policy.py`, `tests/test_runtime_window.py`. 전체 790 passed / 20 skipped, pyright 0 errors.
 
 ### PROJECT_AUDIT 후속: fallback commit 게이트·내보내기·업데이트 정리 (v16.14.17, 2026-11-16)
 - **reset 직전 유실 수정**: `subtitle_reset` 수신 즉시(그리고 reset 적용 직전) 대기 중인 fallback 후보를 commit 한다(`Config.COMMIT_PENDING_FALLBACK_ON_RESET`, parity `commitPendingFallbackOnReset`). 화면 clear 직전 400ms 안에 갱신된 마지막 어절이 후보째 버려지던 문제.

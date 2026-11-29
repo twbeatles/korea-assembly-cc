@@ -22,6 +22,9 @@ class CaptureQualityState:
     salvage_skipped_files: int = 0
     fallback_reset_flushes: int = 0
     fallback_max_wait_commits: int = 0
+    runtime_segment_skips: int = 0
+    stable_row_pending_fallback_drops: int = 0
+    oversized_raw_inputs: int = 0
 
     _FIELDS = (
         "queue_drops",
@@ -31,6 +34,9 @@ class CaptureQualityState:
         "salvage_skipped_files",
         "fallback_reset_flushes",
         "fallback_max_wait_commits",
+        "runtime_segment_skips",
+        "stable_row_pending_fallback_drops",
+        "oversized_raw_inputs",
     )
 
     @classmethod

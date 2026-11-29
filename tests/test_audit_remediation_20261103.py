@@ -169,6 +169,11 @@ def test_missing_archive_preserves_export_and_current_session(qt_window, tmp_pat
     win._runtime_session_root = tmp_path
     win._runtime_segment_manifest = [{"path": "missing.json", "entry_count": 1}]
     win._runtime_archived_count = 1
+    # 렌더 경로는 손상 segment를 건너뛰어야 한다 (타이머 발화 여부와 무관하게 결정적).
+    win._render_subtitles(force_full=True)
+    assert isinstance(
+        win._read_global_entries_window(0, win._get_global_subtitle_count()), list
+    )
     if action == "srt":
         output = tmp_path / "existing.srt"
         output.write_bytes(b"original")

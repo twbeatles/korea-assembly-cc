@@ -40,6 +40,10 @@ jobs:
           pip install -r requirements-dev.txt
           python -c "import pyright, pytest; print('pyright', getattr(pyright, '__version__', '?')); print('pytest', pytest.__version__)"
 
+      - name: Record installed versions
+        # 핀/로컬 환경 분기 추적용 (PROJECT_AUDIT ISSUE-002 후속).
+        run: python -m pip freeze
+
       - name: Pyright (fail-fast, 0 errors)
         # pytest 보다 먼저 실행해 타입 오류를 조기에 차단한다.
         # 로컬 pre-push 훅(scripts/check_before_push.py)과 동일 진입점.

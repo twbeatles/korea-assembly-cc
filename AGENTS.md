@@ -5,7 +5,7 @@
 ## 1. 프로젝트 개요
 
 - **목표**: 국회 의사중계 웹사이트에서 AI 자막을 실시간으로 추출하고 저장
-- **버전**: v16.14.17
+- **버전**: v16.14.18
 - **핵심 가치**:
   - **실시간 스트리밍 자막** (stable row 즉시, 일반 자막 fallback 은 안정 관측 400ms·최대 2초 안 commit)
   - 안정적인 멀티스레딩 아키텍처
@@ -251,7 +251,14 @@ korea-assembly-cc/
 | `_show_db_history()` | **세션 히스토리 조회 (#26)** |
 | `_show_db_search()` | **자막 통합 검색 (#26)** |
 
-## 6. 최신 변경 요약 (v16.14.17 기준)
+## 6. 최신 변경 요약 (v16.14.18 기준)
+
+### PROJECT_AUDIT 후속: 손상 archive 격리·진단 카운터·읽기 경로 분리 (v16.14.18, 2026-11-29)
+- **손상 segment 격리**: 렌더·검색 경로가 manifest에 적힌 파일이 없어도 예외로 멈추지 않고 건너뛴다(경고 1회 + `runtime_segment_skips`). 내보내기·세션 저장·hydrate는 원본 보존과 함께 실패를 알린다.
+- **진단 카운터**: `stable_row_pending_fallback_drops`(stable 수신 시 대기 후보 존재), `oversized_raw_inputs`(4KB 초과 원본). 실사이트 빈도 측정용.
+- **읽기 경로 분리**: `core/runtime_window.py` 신설. locator·창 구간·슬라이스·경로·세션 순회를 순수 함수로 옮기고 mixin은 상태·캐시·I/O만 담당(메서드명·시그니처 유지).
+- **측정 스크립트**: `scripts/measure_pipeline_timing.py`에 `--live-url/--live-seconds` 실측 모드 추가(URL 정책 검증·임시 저장소 격리·bounded 종료).
+- **회귀**: `tests/test_audit_followup_20261129.py`, `tests/test_runtime_segment_policy.py`, `tests/test_runtime_window.py`. 전체 790 passed / 20 skipped, pyright 0 errors.
 
 ### PROJECT_AUDIT 후속: fallback commit 게이트·내보내기·업데이트 정리 (v16.14.17, 2026-11-16)
 - **reset 직전 유실 수정**: `subtitle_reset` 수신 즉시(그리고 reset 적용 직전) 대기 중인 fallback 후보를 commit 한다(`Config.COMMIT_PENDING_FALLBACK_ON_RESET`, parity `commitPendingFallbackOnReset`). 화면 clear 직전 400ms 안에 갱신된 마지막 어절이 후보째 버려지던 문제.

@@ -26,6 +26,9 @@ def test_capture_quality_mapping_round_trip_and_sanitizing() -> None:
         "salvage_skipped_files": 0,
         "fallback_reset_flushes": 0,
         "fallback_max_wait_commits": 0,
+        "runtime_segment_skips": 0,
+        "stable_row_pending_fallback_drops": 0,
+        "oversized_raw_inputs": 0,
     }
 
 

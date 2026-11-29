@@ -11,6 +11,8 @@ from PySide6 import QtWidgets
 from PySide6.QtCore import Qt, QTimer
 
 from core.resource_budget import ResourceBudget, ResourceLimitExceeded
+from core.runtime_segment_policy import classify_segment_load_failure
+from core.runtime_window import resolve_runtime_relative_path
 from core.file_io import read_limited_json_file
 from ui.main_window_common import (
     Config,
@@ -473,21 +475,9 @@ class MainWindowRuntimeSegmentsMixin(MainWindowHost):
             *,
             source: str,
         ) -> tuple[Path, str]:
-            raw_path = str(relative_path or "").strip()
-            if not raw_path:
-                raise ValueError(f"{source} path가 비어 있습니다.")
-            candidate = Path(raw_path)
-            if candidate.is_absolute() or candidate.drive:
-                raise ValueError(f"{source} path가 runtime root 밖을 가리킵니다: {raw_path}")
-            runtime_root_resolved = runtime_root.resolve()
-            resolved_path = (runtime_root / candidate).resolve()
-            try:
-                resolved_path.relative_to(runtime_root_resolved)
-            except ValueError as exc:
-                raise ValueError(
-                    f"{source} path가 runtime root 밖을 가리킵니다: {raw_path}"
-                ) from exc
-            return resolved_path, raw_path
+            return resolve_runtime_relative_path(
+                runtime_root, relative_path, source=source
+            )
 
     def _load_runtime_segment_entries(
             self,
@@ -529,6 +519,52 @@ class MainWindowRuntimeSegmentsMixin(MainWindowHost):
                 raise ValueError(error)
             return entries
 
+    def _load_runtime_segment_entries_or_skip(
+            self,
+            segment_info: dict[str, Any],
+            *,
+            runtime_root: Path | None = None,
+            budget: ResourceBudget | None = None,
+        ) -> list[SubtitleEntry]:
+            """렌더·검색용 관대 로더: 실패한 segment는 경고 1회 + 품질 기록 후 건너뛴다.
+
+            내보내기·세션 저장·hydrate 경로는 엄격한 원본을 그대로 써서
+            손상 archive가 조용히 부분 결과로 둔갑하지 않게 한다.
+            """
+            try:
+                return self._load_runtime_segment_entries(
+                    segment_info,
+                    runtime_root=runtime_root,
+                    budget=budget,
+                )
+            except Exception as exc:
+                reason = classify_segment_load_failure(exc)
+                if reason is None:
+                    raise
+                relative_path = ""
+                if isinstance(segment_info, dict):
+                    relative_path = str(segment_info.get("path", "") or "").strip()
+                warned_paths = getattr(
+                    self, "_runtime_segment_skip_warned_paths", None
+                )
+                if not isinstance(warned_paths, set):
+                    warned_paths = set()
+                    self._runtime_segment_skip_warned_paths = warned_paths
+                if relative_path not in warned_paths:
+                    warned_paths.add(relative_path)
+                    logger.warning(
+                        "runtime segment를 건너뜁니다 (%s): %s",
+                        relative_path or "<unknown>",
+                        reason,
+                    )
+                increment = getattr(self, "_increment_capture_quality", None)
+                if callable(increment):
+                    try:
+                        increment("runtime_segment_skips")
+                    except (ValueError, AttributeError, TypeError):
+                        logger.debug("segment skip 품질 카운터 갱신 실패", exc_info=True)
+                return []
+
     def _get_runtime_segment_search_texts(
             self,
             segment_info: dict[str, Any],
@@ -551,7 +587,8 @@ class MainWindowRuntimeSegmentsMixin(MainWindowHost):
             cache_key = str(segment_path.resolve())
             search_cache = dict(self.__dict__.get("_runtime_segment_search_text_cache", {}))
             # Validate file identity/integrity even when search text is cached.
-            entries = self._load_runtime_segment_entries(segment_info)
+            # 손상 segment는 검색에서 건너뛴다 (렌더 경로와 동일 정책).
+            entries = self._load_runtime_segment_entries_or_skip(segment_info)
             texts = [
                 self._normalize_subtitle_text_for_option(entry.text).lower()
                 for entry in entries

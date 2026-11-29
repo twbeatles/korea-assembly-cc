@@ -12,8 +12,10 @@
 
 2026-11-07 후속 수정: sequence gap 뒤 도착한 preview(완전한 DOM 창)를 버리지 않고 보류했다가 coalesced snapshot과 함께 sequence 순서로 적용하며, 반영된 것보다 오래된 coalesced snapshot은 무시한다. runtime archive `owner.json`은 프로세스 생성 marker를 기록해 PID 재사용을 소유자 종료로 판정한다. legacy `error`/`subtitle_not_found` handler는 `finished`와 같은 종료 finalize를 공유한다. 회귀는 `tests/test_audit_followup_20261107.py`.
 
+2026-11-29 후속 수정: manifest가 가리키는 segment 파일이 없으면 렌더·검색 경로만 관대 로더로 건너뛰고(경고 1회 + `runtime_segment_skips`), 내보내기·세션 저장·hydrate는 엄격 실패를 유지한다. 추정 2건 종결용 카운터(`stable_row_pending_fallback_drops`, `oversized_raw_inputs`)를 추가하고, 읽기 경로 계산은 `core/runtime_window.py` 순수 함수로 분리했다(mixin은 상태·캐시·I/O 경계만 담당). `scripts/measure_pipeline_timing.py`에 `--live-url/--live-seconds` 실측 모드를 추가했다. 회귀는 `tests/test_audit_followup_20261129.py`, `tests/test_runtime_segment_policy.py`, `tests/test_runtime_window.py`. 전체 790 passed / 20 skipped, pyright 0 errors.
+
 - **목표**: 국회 의사중계 웹사이트에서 AI 자막을 실시간으로 추출
-- **버전**: v16.14.17
+- **버전**: v16.14.18
 - **핵심 가치**: 실시간 자막 캡처, 안정적 멀티스레딩, 모던 UI, SQLite 데이터베이스
 
 ### 관련 문서
@@ -285,6 +287,14 @@ pip install -r requirements-dev.txt
 - **동일성 차등 검증**: `scripts/parity_differential.py` 가 같은 무작위 입력을 데스크톱·Chrome 구현에 넣어 10개 함수 결과를 비교한다(Chrome 쪽 `tests/parity-differential.test.ts`, 환경 변수 없으면 no-op). 첫 실행에서 찾은 공백 문자 집합 차이(Python 은 U+001C–U+001F·U+0085 를 공백으로, JS 는 U+FEFF 를 trim)를 합집합으로 통일해 계약 `capture-contract.json` `whitespace` 에 고정했다. 데스크톱은 `text_utils.strip_subtitle_whitespace` 계열을 결합·fallback 게이트에 쓴다. 시드 3개 약 12만 건 일치. `check_before_push.py --with-parity-differential` 로도 실행한다.
 - **빌드·릴리스 (상세 `docs/BUILD_TROUBLESHOOTING.md`)**: 로컬 3.15 빌드 EXE가 `DLL load failed while importing _rust` 로 죽던 원인은 PATH 의 `C:/Python314/python3t.dll`(3.14t) 번들이었다. spec 은 빌드 인터프리터의 python3t.dll(`abi3t-compat` 또는 prefix 루트)로 교체하고 다른 free-threaded 런타임(`python3XXt.dll`)을 빼며, 사본이 없으면 빌드를 실패시킨다. UPX 는 `_rust.pyd`·Python/VC 런타임을 제외한다. `release.yml` 은 Python 3.15 로 빌드하고, GUI EXE 를 `&` 로 실행해 종료를 기다리지 않던 smoke 게이트를 `Start-Process -Wait` + JSON `ok` 판정으로 고쳤다.
 - **회귀**: `tests/test_project_audit_20261116.py`, `tests/test_parity_contract.py`, `tests/test_build_spec_contract.py`, `tests/test_release_workflow.py`, Chrome `tests/fallback-commit-reset.test.ts`
+
+## 8.4 v16.14.18 PROJECT_AUDIT 후속 (2026-11-29)
+
+- **손상 segment 격리**: 렌더·검색 경로가 manifest에 적힌 파일이 없어도 예외로 멈추지 않고 건너뛴다(경고 1회 + `runtime_segment_skips`). 내보내기·세션 저장·hydrate는 원본 보존과 함께 실패를 알린다.
+- **진단 카운터**: `stable_row_pending_fallback_drops`, `oversized_raw_inputs` 추가(JSON/runtime/DB `capture_quality`로 보존, 실사이트 빈도 측정용).
+- **읽기 경로 분리**: `core/runtime_window.py` 신설(locator 정규화·창 구간 선택·슬라이스·경로 해석·세션 순회). mixin은 상태·캐시·I/O만 담당.
+- **측정 스크립트**: `scripts/measure_pipeline_timing.py`에 `--live-url/--live-seconds` 실측 모드 추가. 심야 30초·15초 2회 `ok: true`.
+- **회귀**: `tests/test_audit_followup_20261129.py`, `tests/test_runtime_segment_policy.py`, `tests/test_runtime_window.py`. 전체 790 passed / 20 skipped, pyright 0 errors.
 
 ## 9. HWPX 기본 내보내기 추가 (2026-03-23)
 

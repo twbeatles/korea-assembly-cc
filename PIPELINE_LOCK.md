@@ -29,8 +29,9 @@
 - `_confirmed_compact`와 `_trailing_suffix`를 기준으로 새 텍스트를 추출하는 글로벌 히스토리 + suffix 방식
 - 공개 고정 경로는 `ui/main_window_capture.py`, `ui/main_window_pipeline.py`, `ui/main_window_view.py`, `core/live_capture.py`이지만 실제 구현은 `ui/main_window_impl/*`, `core/live_capture_impl/*`로 이동할 수 있다. 고정 의미론 변경 시 facade와 내부 구현 문서를 함께 맞춘다.
 
-### 2.1 코어 수정 이력 (v16.12 ~ v16.14.17)
+### 2.1 코어 수정 이력 (v16.12 ~ v16.14.18)
 
+- `core/runtime_window.py` 신설/`ui/main_window_impl/persistence_runtime_*.py`: v16.14.18(2026-11-29) PROJECT_AUDIT 후속. runtime 읽기 계산(locator 정규화·창 구간 선택·슬라이스·경로 해석·세션 순회·실패 판정)을 Qt·스레드·파일 없는 순수 함수로 옮기고 mixin은 상태·캐시·I/O 경계만 담당한다(메서드명·시그니처 유지). 손상 segment는 렌더·검색에서만 건너뛰고(경고 1회 + `runtime_segment_skips`), 내보내기·세션 저장·hydrate는 엄격 실패를 유지한다. commit 경로·글로벌 히스토리 + suffix `rfind` 의미론은 변경하지 않는다. 회귀는 `tests/test_runtime_window.py`, `tests/test_runtime_segment_policy.py`, `tests/test_audit_followup_20261129.py`에 있다.
 - `core/text_utils.py`/`core/subtitle_pipeline_impl/entries.py`/`core/fallback_commit.py`: v16.14.17(2026-11-16) parity 무작위 차등 검증 후속. 결합(`_join_stream_text`)과 fallback raw trim 이 U+FEFF 도 공백으로 자른다(`strip_subtitle_whitespace` 계열). Chrome 은 U+001C–U+001F·U+0085 를 공백으로 보도록 맞췄다. 공유 계약 `capture-contract.json` `whitespace`. suffix 추출 의미론은 바꾸지 않는다.
 - `core/fallback_commit.py`/`ui/main_window_impl/pipeline_state.py`/`core/config_impl/app_config.py`: v16.14.17(2026-11-16) PROJECT_AUDIT 후속. fallback 안정 관측 게이트를 순수 함수 `decide_fallback_commit` 으로 옮기고 Chrome 확장 `fallback-commit-gate.ts` 와 `parity/pipeline-vectors.json` `fallbackCommitGate` 벡터로 함께 고정했다. (1) raw 가 계속 바뀌어도 첫 미확정 관측부터 `FALLBACK_COMMIT_MAX_WAIT_MS=2000` 이 지나면 commit 한다(연속 발언 중 commit·타임스탬프가 무기한 밀리던 문제). (2) `subtitle_reset` 수신 즉시, 그리고 reset 적용 직전에 대기 중인 후보를 commit 한다(`commitPendingFallbackOnReset`). 화면 clear 직전 400ms 안에 갱신된 마지막 어절이 후보째 버려지던 유실을 막는다. 발생 횟수는 `CaptureQualityState.fallback_reset_flushes`/`fallback_max_wait_commits` 로 남는다. 글로벌 히스토리 + suffix `rfind` 증분 추출 의미론은 바꾸지 않는다.
 

@@ -9,6 +9,10 @@ from uuid import uuid4
 from PySide6 import QtWidgets
 from PySide6.QtCore import Qt, QTimer
 
+from core.runtime_window import (
+    compute_global_entries_window,
+    iter_full_session_entries,
+)
 from core.timestamp_blocks import DisplayLayout, iter_display_rows
 from ui.main_window_common import (
     Path,
@@ -43,19 +47,17 @@ class MainWindowRuntimeReadersMixin(MainWindowHost):
                 if runtime_manifest is not None
                 else list(self.__dict__.get("_runtime_segment_manifest", []))
             )
-            for segment_info in list(manifest_items):
-                for entry in self._load_runtime_segment_entries(
-                    segment_info,
-                    runtime_root=runtime_root,
-                ):
-                    yield entry
             tail_entries = (
                 prepared_entries
                 if prepared_entries is not None
                 else list(getattr(self, "subtitles", []))
             )
-            for entry in tail_entries:
-                yield entry
+            yield from iter_full_session_entries(
+                manifest_items,
+                self._load_runtime_segment_entries,
+                tail_entries,
+                runtime_root=runtime_root,
+            )
 
     def _iter_full_session_serialized_items(
             self,
@@ -175,33 +177,26 @@ class MainWindowRuntimeReadersMixin(MainWindowHost):
             if not clone_entries and cache_key == self.__dict__.get("_runtime_render_window_cache_key"):
                 return list(self.__dict__.get("_runtime_render_window_cache_entries", []))
 
-            results: list[SubtitleEntry] = []
-            if start < archived_count:
-                for segment_info in self._iter_runtime_segments_for_window(start, end):
-                    seg_start = int(segment_info.get("start_index", 0) or 0)
-                    segment_entries = self._load_runtime_segment_entries(segment_info)
-                    local_start = max(0, start - seg_start)
-                    local_end = min(len(segment_entries), end - seg_start)
-                    slice_entries = segment_entries[local_start:local_end]
-                    if clone_entries:
-                        results.extend(entry.clone() for entry in slice_entries)
-                    else:
-                        results.extend(slice_entries)
-
-            if end > archived_count:
-                local_start = max(0, start - archived_count)
-                local_end = max(local_start, end - archived_count)
-                subtitle_lock = self.__dict__.get("subtitle_lock")
-                subtitles = getattr(self, "subtitles", [])
-                if subtitle_lock is not None:
-                    with subtitle_lock:
-                        slice_entries = list(subtitles[local_start:local_end])
-                else:
-                    slice_entries = list(subtitles[local_start:local_end])
-                if clone_entries:
-                    results.extend(entry.clone() for entry in slice_entries)
-                else:
-                    results.extend(slice_entries)
+            starts = list(self.__dict__.get("_runtime_segment_locator_starts", []))
+            ends = list(self.__dict__.get("_runtime_segment_locator_ends", []))
+            items = list(self.__dict__.get("_runtime_segment_locator_items", []))
+            if not starts or not items:
+                self._rebuild_runtime_segment_locator()
+                starts = list(self.__dict__.get("_runtime_segment_locator_starts", []))
+                ends = list(self.__dict__.get("_runtime_segment_locator_ends", []))
+                items = list(self.__dict__.get("_runtime_segment_locator_items", []))
+            results: list[SubtitleEntry] = compute_global_entries_window(
+                starts=starts,
+                ends=ends,
+                items=items,
+                archived_count=archived_count,
+                start=start,
+                end=end,
+                load_segment=self._load_runtime_segment_entries_or_skip,
+                live_entries=getattr(self, "subtitles", []),
+                lock=self.__dict__.get("subtitle_lock"),
+                clone_entries=clone_entries,
+            )
             if not clone_entries:
                 self._runtime_render_window_cache_key = cache_key
                 self._runtime_render_window_cache_entries = list(results)

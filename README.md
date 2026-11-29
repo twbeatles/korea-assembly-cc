@@ -1,4 +1,4 @@
-# 🏛️ 국회 의사중계 자막 추출기 (Korea Assembly CC) v16.14.17
+# 🏛️ 국회 의사중계 자막 추출기 (Korea Assembly CC) v16.14.18
 
 대한민국 국회 의사중계 웹사이트의 **실시간 AI 자막**을 수집·정리·검색하고 파일로 저장하는 PySide6 기반 데스크톱 프로그램입니다. 국회 회의와 발언을 실시간으로 기록하거나, 후속 검토를 위한 자막 파일이 필요한 기자·연구자·시민단체·일반 사용자를 위해 만들었습니다.
 
@@ -368,6 +368,13 @@ Windows가 기본 지원 대상입니다. Windows ARM64에서는 소스 GUI·Chr
 ---
 
 ## 📝 변경 이력
+
+### v16.14.18 (2026-11-29)
+- **손상된 저장 구간이 화면·검색·내보내기를 멈추던 문제 수정** — segment 파일이 없어도 자막 목록 렌더와 검색은 해당 구간을 건너뛰고 계속 동작한다(경고 1회 + 품질 카운터 기록). 내보내기·세션 저장·불러오기는 기존처럼 실패를 알리고 원본을 보존한다
+- **진단 카운터 3종 추가** — `runtime_segment_skips`, `stable_row_pending_fallback_drops`, `oversized_raw_inputs` (JSON·runtime·DB `capture_quality`로 보존, 실사이트 빈도 측정용)
+- **읽기 경로 순수 함수 분리** — `core/runtime_window.py` 신설(locator 정규화·창 구간 선택·슬라이스·경로 해석·세션 순회), mixin은 상태·캐시·I/O 경계만 담당. 손상 입력 벡터 테스트 포함
+- **파이프라인 타이밍 측정 스크립트** — `scripts/measure_pipeline_timing.py` (합성 이벤트 4종 + `--live-url/--live-seconds` 실측 모드)
+- 회귀: `tests/test_runtime_segment_policy.py`, `tests/test_runtime_window.py`, `tests/test_audit_followup_20261129.py`, 손상 archive 테스트 2건 수정(타이머 비의존화). 전체 **790 passed / 20 skipped**, pyright **0 errors**
 
 ### v16.14.17 (2026-11-20)
 - **발언자 전환 직전 자막 유실 수정** — 자막 영역이 비워지기 직전 0.4초 안에 갱신된 마지막 어절이 저장되지 않던 문제. 화면 clear 신호를 받으면 대기 중인 텍스트를 먼저 저장한다

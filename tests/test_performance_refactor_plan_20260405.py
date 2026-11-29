@@ -117,8 +117,9 @@ def test_read_global_entries_window_reuses_cached_window(monkeypatch):
     }
     load_calls: list[str] = []
 
-    def load_segment(segment_info, *, runtime_root=None):
+    def load_segment(segment_info, *, runtime_root=None, budget=None):
         _ = runtime_root
+        _ = budget
         path = str(segment_info["path"])
         load_calls.append(path)
         return segment_entries[path]

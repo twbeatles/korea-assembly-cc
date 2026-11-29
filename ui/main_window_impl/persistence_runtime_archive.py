@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
 
-import bisect
 import hashlib
 import json
 import os
@@ -16,6 +15,10 @@ from core.runtime_archive_owner import (
     is_archive_owner_alive,
     release_owner_file,
     write_owner_file,
+)
+from core.runtime_window import (
+    iter_window_segment_positions,
+    normalize_locator_items,
 )
 from ui.main_window_common import (
     Config,
@@ -325,22 +328,8 @@ class MainWindowRuntimeArchiveMixin(MainWindowHost):
             self._runtime_render_window_cache_entries = []
 
     def _rebuild_runtime_segment_locator(self) -> None:
-            manifest = list(self.__dict__.get("_runtime_segment_manifest", []))
-            manifest.sort(key=lambda item: int(item.get("start_index", 0) or 0))
-            starts: list[int] = []
-            ends: list[int] = []
-            normalized_items: list[dict[str, Any]] = []
-            for item in manifest:
-                start_index = int(item.get("start_index", 0) or 0)
-                entry_count = int(item.get("entry_count", 0) or 0)
-                end_index = int(item.get("end_index", start_index + entry_count) or (start_index + entry_count))
-                normalized = dict(item)
-                normalized["start_index"] = start_index
-                normalized["entry_count"] = entry_count
-                normalized["end_index"] = end_index
-                starts.append(start_index)
-                ends.append(end_index)
-                normalized_items.append(normalized)
+            manifest = list(self.__dict__.get("_runtime_segment_manifest", []) or [])
+            starts, ends, normalized_items = normalize_locator_items(manifest)
             self._runtime_segment_manifest = normalized_items
             self._runtime_segment_locator_starts = starts
             self._runtime_segment_locator_ends = ends
@@ -354,28 +343,18 @@ class MainWindowRuntimeArchiveMixin(MainWindowHost):
             end_index: int,
         ):
             starts = list(self.__dict__.get("_runtime_segment_locator_starts", []))
+            ends = list(self.__dict__.get("_runtime_segment_locator_ends", []))
             items = list(self.__dict__.get("_runtime_segment_locator_items", []))
             if not starts or not items:
                 self._rebuild_runtime_segment_locator()
                 starts = list(self.__dict__.get("_runtime_segment_locator_starts", []))
+                ends = list(self.__dict__.get("_runtime_segment_locator_ends", []))
                 items = list(self.__dict__.get("_runtime_segment_locator_items", []))
             if not starts or not items:
                 return
 
-            start = max(0, int(start_index))
-            end = max(start, int(end_index))
-            pos = max(0, bisect.bisect_right(starts, start) - 1)
-            while pos < len(items):
-                item = items[pos]
-                seg_start = int(item.get("start_index", 0) or 0)
-                seg_end = int(item.get("end_index", seg_start + int(item.get("entry_count", 0) or 0)) or 0)
-                if seg_end <= start:
-                    pos += 1
-                    continue
-                if seg_start >= end:
-                    break
-                yield item
-                pos += 1
+            for pos in iter_window_segment_positions(starts, ends, start_index, end_index):
+                yield items[pos]
 
     def _reset_runtime_session_archive_state(self, *, keep_root: bool = False) -> None:
             self._runtime_segment_manifest = []
