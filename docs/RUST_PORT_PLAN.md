@@ -175,5 +175,6 @@ python scripts/measure_pipeline_timing.py --check
 
 - 버전은 `README.md` 첫 줄(`Config.VERSION`)에서 읽는다. `v16.14.19` 태그가 `main`에 있어야 릴리즈 워크플로가 돈다.
 - 릴리즈 빌드는 깨끗한 체크아웃에서 돌아가므로 `.pyd` 3개가 git에 있어야 한다. `.fast/.gitignore`의 `!lib/fa_core_*.pyd` 예외가 이를 보장한다. recordings(`*.jsonl`)와 `target/`은 제외한다.
+- 출하용 `.pyd`는 반드시 휴대용 빌드여야 한다. 포트 생성 시 들어가는 `.cargo/config.toml`의 `target-cpu=native`를 제거하지 않으면 로컬 CPU 전용 명령어가 들어가 다른 머신에서 `0xc000001d`로 죽는다(CI windows-3.10에서 확인). `verify`로 재빌드하면 portable `.pyd`가 나온다.
 - CI 순서: `pyright` 0 errors → `pytest` 전체 → `pyinstaller --clean` → frozen smoke(`rust_ports` 포함) → GitHub Release(exe + latest.json) → `updates/latest.json`을 main에 발행.
 - smoke의 `rust_ports`가 전부 true여야 Rust 포함 릴리즈로 확정한다. 하나라도 false면 릴리즈를 중단하고 `.pyd` 수집(spec 목적 경로)과 swap 블록을 먼저 점검한다.
