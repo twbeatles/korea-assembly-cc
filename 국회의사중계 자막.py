@@ -279,6 +279,29 @@ def _run_smoke(args: argparse.Namespace) -> int:
         return 1
 
     ok, error, storage_payload = _run_storage_preflight_for_cli(args.smoke_storage_dir)
+    try:
+        from core import utils as _smoke_core_utils
+        from core.subtitle_pipeline_impl import incremental as _smoke_incremental
+    except ImportError:
+        _smoke_core_utils = None
+        _smoke_incremental = None
+
+    def _rust_port_live(module: Any, func_name: str, python_module: str) -> bool:
+        func = getattr(module, func_name, None) if module is not None else None
+        module_name = getattr(func, "__module__", "") or ""
+        return bool(module_name) and module_name != python_module
+
+    rust_ports = {
+        "get_word_diff": _rust_port_live(_smoke_core_utils, "get_word_diff", "core.text_utils"),
+        "flatten_subtitle_text": _rust_port_live(
+            _smoke_core_utils, "flatten_subtitle_text", "core.text_utils"
+        ),
+        "extract_incremental_text_from_history": _rust_port_live(
+            _smoke_incremental,
+            "extract_incremental_text_from_history",
+            "core.subtitle_pipeline_impl.incremental",
+        ),
+    }
     readme_path = Path(Config.get_resource_path("README.md"))
     hwpx_assets_path = Path(Config.get_resource_path("assets/hwpx"))
     resource_ok = readme_path.exists() and hwpx_assets_path.exists()
@@ -312,6 +335,7 @@ def _run_smoke(args: argparse.Namespace) -> int:
         "storage_preflight": ok,
         "resource_ok": resource_ok,
         "imports_ok": imports_ok,
+        "rust_ports": rust_ports,
         "hwpx_ok": hwpx_ok,
         "error": (error or hwpx_error) if window_ok else str(window_payload.get("error", "")),
     }

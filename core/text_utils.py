@@ -417,3 +417,41 @@ def get_word_diff(last_text: str, new_text: str) -> str:
     # 8. 겹침 없음 -> 새 문장일 가능성 높음
 
     return new_text
+
+# >>> fast-anything: core.text_utils.get_word_diff >>>
+# Uses the verified Rust port. FAST_ANYTHING_DISABLE=1 runs the Python above instead.
+# Undo with:  fast-anything disable core.text_utils.get_word_diff
+def _fast_anything_load():  # pyright: ignore[reportRedeclaration]
+    import os, sys
+    if os.environ.get("FAST_ANYTHING_DISABLE"):
+        return None
+    lib = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../.fast/lib"))
+    if lib not in sys.path:
+        sys.path.append(lib)
+    try:
+        from fa_core_text_utils_get_word_diff import get_word_diff  # pyright: ignore[reportMissingImports]
+    except ImportError:
+        return None
+    return get_word_diff
+get_word_diff = _fast_anything_load() or get_word_diff
+del _fast_anything_load
+# <<< fast-anything: core.text_utils.get_word_diff <<<
+
+# >>> fast-anything: core.text_utils.flatten_subtitle_text >>>
+# Uses the verified Rust port. FAST_ANYTHING_DISABLE=1 runs the Python above instead.
+# Undo with:  fast-anything disable core.text_utils.flatten_subtitle_text
+def _fast_anything_load():
+    import os, sys
+    if os.environ.get("FAST_ANYTHING_DISABLE"):
+        return None
+    lib = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../.fast/lib"))
+    if lib not in sys.path:
+        sys.path.append(lib)
+    try:
+        from fa_core_text_utils_flatten_subtitle_text import flatten_subtitle_text  # pyright: ignore[reportMissingImports]
+    except ImportError:
+        return None
+    return flatten_subtitle_text
+flatten_subtitle_text = _fast_anything_load() or flatten_subtitle_text
+del _fast_anything_load
+# <<< fast-anything: core.text_utils.flatten_subtitle_text <<<

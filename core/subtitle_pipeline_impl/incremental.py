@@ -120,3 +120,22 @@ def extract_incremental_text_with_recent_history(
             return recent_result
 
     return extract_incremental_text_from_history(raw_text, full_history, settings)
+
+# >>> fast-anything: core.subtitle_pipeline_impl.incremental.extract_incremental_text_from_history >>>
+# Uses the verified Rust port. FAST_ANYTHING_DISABLE=1 runs the Python above instead.
+# Undo with:  fast-anything disable core.subtitle_pipeline_impl.incremental.extract_incremental_text_from_history
+def _fast_anything_load():
+    import os, sys
+    if os.environ.get("FAST_ANYTHING_DISABLE"):
+        return None
+    lib = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../.fast/lib"))
+    if lib not in sys.path:
+        sys.path.append(lib)
+    try:
+        from fa_core_subtitle_pipeline_impl_incremental_extract_incremental_text_from_history import extract_incremental_text_from_history  # pyright: ignore[reportMissingImports]
+    except ImportError:
+        return None
+    return extract_incremental_text_from_history
+extract_incremental_text_from_history = _fast_anything_load() or extract_incremental_text_from_history
+del _fast_anything_load
+# <<< fast-anything: core.subtitle_pipeline_impl.incremental.extract_incremental_text_from_history <<<

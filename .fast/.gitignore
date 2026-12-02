@@ -1,0 +1,27 @@
+# fast-anything: commit ports/*/src and Cargo.toml (your Rust ports); skip the rest
+# Exception: the verified extension binaries below ship inside the frozen exe
+# (subtitle_extractor.spec collects .fast/lib). Small (~200KB each), abi3-py310.
+!lib/fa_core_*.pyd
+target/
+lib/*
+!lib/fa_core_*.pyd
+bin/
+backup/
+hook/
+children/
+runner.*
+recorder.*
+Describe.java
+*.txt
+job-*.json
+profile.*
+*.pprof
+verify.json
+*.jsonl
+*.meta.json
+*.log
+job-*.R
+startup.R
+bridge.R
+Rprof.out*
+*.rds

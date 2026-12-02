@@ -296,6 +296,22 @@ a.binaries = [x for x in a.binaries if not any(
     ]
 )]
 
+# fast-anything Rust 확장 (.pyd) 포함: python3t 필터/제거 블록보다 뒤에 추가해야
+# _FOREIGN_FT_RUNTIME 정리에 휩쓸리지도, python3t.dll 교체를 방해하지도 않는다.
+# .pyd가 없으면(verify 전 등) 조용히 건너뛰어 frozen 빌드가 깨지지 않는다.
+_FAST_RUST_EXTS = [
+    'fa_core_text_utils_get_word_diff.pyd',
+    'fa_core_text_utils_flatten_subtitle_text.pyd',
+    'fa_core_subtitle_pipeline_impl_incremental_extract_incremental_text_from_history.pyd',
+]
+for _ext in _FAST_RUST_EXTS:
+    _ext_path = os.path.join(SPECPATH, '.fast', 'lib', _ext)
+    if os.path.isfile(_ext_path):
+        # 목적 경로를 소스트리와 같은 '.fast/lib'으로 맞춰 frozen(_MEIPASS)과
+        # 개발 트리 모두에서 스왑 블록의 '../.fast/lib' 계산과 일치시킨다.
+        a.binaries.append(('.fast/lib/' + _ext, _ext_path, 'BINARY'))
+del _ext, _ext_path
+
 pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
 
 # UPX 압축 제외 목록 (basename 일치).
@@ -305,6 +321,10 @@ pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
 # UPX 가 설치되지 않은 환경(CI release runner)에서는 영향이 없다.
 _UPX_EXCLUDE = [
     '_rust.pyd',
+    # fast-anything Rust 확장: UPX 압축 시 로더 문제 위험만 있고 이득이 작다.
+    'fa_core_text_utils_get_word_diff.pyd',
+    'fa_core_text_utils_flatten_subtitle_text.pyd',
+    'fa_core_subtitle_pipeline_impl_incremental_extract_incremental_text_from_history.pyd',
     f'python{sys.version_info.major}{sys.version_info.minor}.dll',
     'python3.dll',
     'python3t.dll',
