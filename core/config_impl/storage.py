@@ -60,10 +60,21 @@ def _resolve_local_appdata_dir(
     *,
     localappdata: str | None = None,
     home: str | Path | None = None,
+    platform: str | None = None,
 ) -> Path:
     env_value = localappdata if localappdata is not None else os.environ.get("LOCALAPPDATA")
     if env_value:
         return Path(env_value).resolve() / "AssemblySubtitle" / "Extractor"
+    # platform 주입은 테스트 전용이다. 생략하면 실제 os.name을 사용한다.
+    effective_platform = platform if platform is not None else os.name
+    if effective_platform != "nt":
+        # Windows 외: ~/AppData/Local 은 Windows 스타일 잔재이므로 XDG 캐시
+        # 관례를 따른다. (Windows frozen 기본값·기존 테스트 계약은 그대로 유지)
+        xdg_cache = os.environ.get("XDG_CACHE_HOME")
+        if xdg_cache:
+            return Path(xdg_cache).resolve() / "AssemblySubtitle" / "Extractor"
+        home_path = Path.home() if home is None else Path(home)
+        return home_path.resolve() / ".cache" / "AssemblySubtitle" / "Extractor"
     home_path = Path.home() if home is None else Path(home)
     return home_path.resolve() / "AppData" / "Local" / "AssemblySubtitle" / "Extractor"
 

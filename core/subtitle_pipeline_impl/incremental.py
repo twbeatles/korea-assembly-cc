@@ -7,7 +7,6 @@ from typing import Any, Optional
 from core import utils
 from core.subtitle_pipeline_impl.history import (
     _normalize_runtime_text,
-    build_recent_compact_history,
 )
 from core.subtitle_pipeline_impl.types import (
     IncrementalExtractResult,

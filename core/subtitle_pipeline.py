@@ -6,12 +6,11 @@ from datetime import datetime
 from typing import Any, Optional
 
 from core import utils
-from core.models import CaptureSessionState, SubtitleEntry
+from core.models import CaptureSessionState
 from core.subtitle_pipeline_impl.entries import (
     _append_or_merge_entry,
     _apply_source_meta,
     _find_entry_by_id,
-    _join_stream_text,
     _sanitize_committed_text,
     _update_state_metadata,
 )
@@ -21,10 +20,6 @@ from core.subtitle_pipeline_impl.history import (
     _confirmed_history_without_last_entry,
     _normalize_runtime_text,
     _replace_tail_confirmed_entry,
-    _resolve_auto_clean_newlines,
-    _resolve_confirmed_compact_max_length,
-    _resolve_merge_gap_seconds,
-    _resolve_merge_max_chars,
     build_confirmed_compact_history,
     build_recent_compact_history,
     rebuild_confirmed_history,
@@ -36,7 +31,6 @@ from core.subtitle_pipeline_impl.entry_policy import (
     should_merge_into_last_entry,
 )
 from core.subtitle_pipeline_impl.incremental import (
-    _slice_from_compact_index,
     extract_incremental_text_from_history,
     extract_incremental_text_with_recent_history,
     find_compact_suffix_prefix_overlap,
@@ -56,7 +50,6 @@ from core.subtitle_pipeline_impl.types import (
     PipelineResult,
     PipelineSourceMeta,
     create_empty_capture_state,
-    _create_entry_id,
 )
 
 PipelineSourceMeta.__module__ = __name__

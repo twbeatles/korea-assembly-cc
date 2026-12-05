@@ -5,7 +5,7 @@
 ## 1. 프로젝트 개요
 
 - **목표**: 국회 의사중계 웹사이트에서 AI 자막을 실시간으로 추출하고 저장
-- **버전**: v16.14.18
+- **버전**: v16.14.20
 - **핵심 가치**:
   - **실시간 스트리밍 자막** (stable row 즉시, 일반 자막 fallback 은 안정 관측 400ms·최대 2초 안 commit)
   - 안정적인 멀티스레딩 아키텍처
@@ -116,9 +116,17 @@ Raw Text(Observer/폴링) → preview 메시지 → _prepare_preview_raw(정규�
 - 자막 요소 없을 경우 여러 선택자를 순차 시도. 비중계(alert/메인 복귀)면 selector 대기를 건너뛴다
 
 ### 4.4 설정 영속성
-- 저장소 루트는 `development=repo root`, `portable=EXE dir(옆에 portable.flag 존재)`, `frozen default=%LOCALAPPDATA%\AssemblySubtitle\Extractor` 3가지 모드로 고정한다.
+- 저장소 루트는 `development=repo root`, `portable=EXE dir(옆에 portable.flag 존재)`, `frozen default=%LOCALAPPDATA%\AssemblySubtitle\Extractor` 3가지 모드로 고정한다. 비-Windows에서는 XDG 캐시(`$XDG_CACHE_HOME`, 없으면 `~/.cache`)를 사용한다.
 - `QSettings`: 기본 Windows 경로를 사용하되, portable 모드에서는 storage root의 `settings.ini`를 사용한다.
 - `url_history.json`, `committee_presets.json`, `subtitle_history.db`, `session_recovery.json`, `logs/`, `sessions/`, `backups/`, `realtime_output/`는 모두 storage root 아래에 생성된다.
+
+### 4.5 신규 기능 추가 체크리스트 (PROJECT_AUDIT 2026-12-05 후속)
+- **파일 쓰기**: `core/file_io.py` 원자 저장(`tempfile` + `fsync` + `os.replace`)을 사용하고, 같은 path 동시 저장은 `canonical_path_key` 기반 중복 가드로 막는다.
+- **DB 쓰기**: `operation_id` 멱등 저장을 유지하고, 스키마 변경은 additive migration + 기존 private 메서드 표면을 유지한다.
+- **큐·스레딩**: capture 메시지는 worker 큐, 저장/DB/UI는 control 큐. `run_id` envelope와 sequence 순서를 깨지 않는다. 포화 시 drop은 카운터·토스트로 알린다.
+- **파이프라인 의미론**: `parity/` 계약·벡터를 먼저 고치고 `tests/test_parity_contract.py`를 통과시킨다. Rust 포트가 닿는 함수는 `tests/test_rust_python_parity.py` 차등 테스트도 통과해야 한다(x64 필수, ARM64 skip 허용).
+- **네이티브 확장**: `.pyd` 재빌드 시 `python scripts/record_rust_port_hashes.py`로 manifest를 갱신하고 함께 커밋한다. 릴리스는 frozen smoke `rust_ports` 전 true가 조건이다(`--require-rust-ports`, ARM64 릴리스는 조건 분리).
+- **문서**: `README.md` 첫 줄 버전(= `Config.VERSION` 원천), `AGENTS.md`·`CLAUDE.md`·`GEMINI.md` 버전·변경 요약을 함께 갱신한다.
 
 ## 5. 주요 클래스 및 파일 구조
 
@@ -251,7 +259,19 @@ korea-assembly-cc/
 | `_show_db_history()` | **세션 히스토리 조회 (#26)** |
 | `_show_db_search()` | **자막 통합 검색 (#26)** |
 
-## 6. 최신 변경 요약 (v16.14.18 기준)
+## 6. 최신 변경 요약 (v16.14.20 기준)
+
+### 감사 후속 구조·릴리스 정리 (v16.14.20, 2026-12-05)
+- **구조**: 분할 잔재 import 정리(`database_impl` 5종·파사드·core, `__all__`은 `core/utils.py`·`database.py`에 명시), 큐 테스트 하네스 통합, `RUST_FUNCTIONS` 단일 상수원, workload 경로·spacing 정리. 과삭제 2건은 전체 스위트가 포착·복구(§4.5 체크리스트에 원칙 기록).
+- **릴리스 게이트**: frozen smoke `rust_ports` 전 true 강제(`release.yml`, x64), `run_release_verification.py --require-rust-ports`, spec `.pyd` 부재 경고, 해시 manifest(`.fast/lib/SHA256SUMS.txt`).
+- **회귀**: `tests/test_rust_python_parity.py`, `tests/test_queue_saturation_recovery.py`, `tests/test_long_session_lifecycle.py`, `tests/test_live_list_contract.py` 등. 전체 812 passed / 21 skipped, pyright 0 errors.
+
+### 자막 파이프라인 Rust 포트 3종 (v16.14.19, 2026-12-02)
+- **대상**: `get_word_diff`, `flatten_subtitle_text`(둘 다 `core/text_utils.py`), `extract_incremental_text_from_history`(`core/subtitle_pipeline_impl/incremental.py`). `abi3-py310` `.pyd` 3종을 `.fast/lib/`에 커밋하고 모듈 하단 fast-anything 스왑 블록이 로드한다. 로드 실패(`ImportError`)·`FAST_ANYTHING_DISABLE=1`이면 원래 Python 구현이 그대로 동작한다. 의미론 변경 없음이 전제이며, 상세 범위·주의사항(공백 집합·UTF-8 스칼라 기준)은 `docs/RUST_PORT_PLAN.md`, 절차·핸드오프는 `docs/AGENT_HANDOVER_RUST_PORT.md`를 따른다.
+- **아키텍처 한계**: `.pyd`는 x64 전용이라 ARM64 Python에서는 로드되지 않고 조용히 폴백한다. 릴리스 게이트는 frozen smoke JSON의 `rust_ports` 3종 전 true를 강제한다(`release.yml`, x64 기준). `run_release_verification.py --require-rust-ports`로 같은 검사를 로컬에서 수행한다. ARM64 릴리스를 만들 때는 이 조건을 분리해야 한다.
+- **동등성 회귀**: `tests/test_rust_python_parity.py`가 두 구현(자식 프로세스 ×2, Rust 시도/강제 Python)에 같은 결정적 코퍼스를 넣어 바이트 동일 출력을 요구한다. Rust 미지원 환경에서는 skip하고 폴백 정상성은 parity 테스트가 커버한다. smoke `rust_ports` 키 계약도 같은 파일에서 검증한다.
+- **빌드**: `subtitle_extractor.spec`이 `.pyd` 3종을 목적 경로 `.fast/lib/`으로 수집하고, 파일이 없으면 빌드 로그에 경고를 남긴다. UPX 제외 목록에 3종 basename이 포함된다.
+- **회귀**: `tests/test_rust_python_parity.py`, `tests/test_build_spec_contract.py`(수집·경고 계약), `tests/test_release_workflow.py`(게이트 계약), `tests/test_release_verification_script.py`(`--require-rust-ports` 전달·판정).
 
 ### PROJECT_AUDIT 후속: 손상 archive 격리·진단 카운터·읽기 경로 분리 (v16.14.18, 2026-11-29)
 - **손상 segment 격리**: 렌더·검색 경로가 manifest에 적힌 파일이 없어도 예외로 멈추지 않고 건너뛴다(경고 1회 + `runtime_segment_skips`). 내보내기·세션 저장·hydrate는 원본 보존과 함께 실패를 알린다.

@@ -291,6 +291,27 @@ def _run_smoke(args: argparse.Namespace) -> int:
         module_name = getattr(func, "__module__", "") or ""
         return bool(module_name) and module_name != python_module
 
+    def _rust_port_load_error(extension_module: str) -> str:
+        # 스왑 블록이 이미 sys.path에 .fast/lib을 등록했으므로, 재시도 import의
+        # 성공/실패가 현재 환경의 로드 가능 여부를 그대로 보여준다.
+        try:
+            import importlib as _importlib
+
+            _importlib.import_module(extension_module)
+        except Exception as exc:
+            return (str(exc) or type(exc).__name__)[:500]
+        return ""
+
+    import platform as _platform_mod
+
+    rust_port_modules = {
+        "get_word_diff": "fa_core_text_utils_get_word_diff",
+        "flatten_subtitle_text": "fa_core_text_utils_flatten_subtitle_text",
+        "extract_incremental_text_from_history": (
+            "fa_core_subtitle_pipeline_impl_incremental_"
+            "extract_incremental_text_from_history"
+        ),
+    }
     rust_ports = {
         "get_word_diff": _rust_port_live(_smoke_core_utils, "get_word_diff", "core.text_utils"),
         "flatten_subtitle_text": _rust_port_live(
@@ -336,6 +357,13 @@ def _run_smoke(args: argparse.Namespace) -> int:
         "resource_ok": resource_ok,
         "imports_ok": imports_ok,
         "rust_ports": rust_ports,
+        # 아키텍처별 폴백 진단용: ARM64 등 .pyd 미지원 환경에서 폴백 사유를 남긴다.
+        "python_arch": _platform_mod.machine(),
+        "rust_ports_disabled_by_env": bool(os.environ.get("FAST_ANYTHING_DISABLE")),
+        "rust_port_errors": {
+            name: _rust_port_load_error(module_name)
+            for name, module_name in rust_port_modules.items()
+        },
         "hwpx_ok": hwpx_ok,
         "error": (error or hwpx_error) if window_ok else str(window_payload.get("error", "")),
     }

@@ -87,7 +87,7 @@ def test_release_verification_skip_live_still_runs_build_and_frozen_smoke(
     monkeypatch.setattr(
         release_mod,
         "_assert_smoke_payload",
-        lambda output_path, *, expected_kind, expected_storage_mode: smoke_assertions.append(
+        lambda output_path, *, expected_kind, expected_storage_mode, require_rust_ports=False: smoke_assertions.append(
             (Path(output_path), expected_kind, expected_storage_mode)
         ),
     )
@@ -149,3 +149,105 @@ def test_release_verification_can_sign_built_executable(tmp_path, monkeypatch):
     assert "A1B2C3" in sign_args
     assert "https://timestamp.example.com" in sign_args
     assert str(exe_path) in sign_args
+
+
+def _write_smoke_payload(tmp_path, payload: dict) -> Path:
+    import json
+
+    path = tmp_path / "smoke.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return path
+
+
+def _base_smoke_payload() -> dict:
+    return {
+        "ok": True,
+        "kind": "smoke",
+        "storage": {"storage_mode": "override"},
+        "rust_ports": {
+            "get_word_diff": True,
+            "flatten_subtitle_text": True,
+            "extract_incremental_text_from_history": True,
+        },
+    }
+
+
+def test_assert_smoke_payload_accepts_active_rust_ports_when_required(
+    tmp_path,
+) -> None:
+    path = _write_smoke_payload(tmp_path, _base_smoke_payload())
+    release_mod._assert_smoke_payload(
+        path,
+        expected_kind="smoke",
+        expected_storage_mode="override",
+        require_rust_ports=True,
+    )
+
+
+def test_assert_smoke_payload_rejects_inactive_rust_ports_when_required(
+    tmp_path,
+) -> None:
+    import pytest as _pytest
+
+    payload = _base_smoke_payload()
+    assert isinstance(payload["rust_ports"], dict)
+    payload["rust_ports"]["get_word_diff"] = False
+    path = _write_smoke_payload(tmp_path, payload)
+    with _pytest.raises(RuntimeError, match="Rust ports"):
+        release_mod._assert_smoke_payload(
+            path,
+            expected_kind="smoke",
+            expected_storage_mode="override",
+            require_rust_ports=True,
+        )
+
+
+def test_assert_smoke_payload_rejects_missing_rust_ports_when_required(
+    tmp_path,
+) -> None:
+    import pytest as _pytest
+
+    payload = _base_smoke_payload()
+    del payload["rust_ports"]
+    path = _write_smoke_payload(tmp_path, payload)
+    with _pytest.raises(RuntimeError, match="rust_ports"):
+        release_mod._assert_smoke_payload(
+            path,
+            expected_kind="smoke",
+            expected_storage_mode="override",
+            require_rust_ports=True,
+        )
+
+
+def test_assert_smoke_payload_ignores_rust_ports_by_default(tmp_path) -> None:
+    payload = _base_smoke_payload()
+    assert isinstance(payload["rust_ports"], dict)
+    payload["rust_ports"]["flatten_subtitle_text"] = False
+    path = _write_smoke_payload(tmp_path, payload)
+    # 기본값(require_rust_ports=False)에서는 저속 빌드도 통과한다.
+    release_mod._assert_smoke_payload(
+        path, expected_kind="smoke", expected_storage_mode="override"
+    )
+
+
+def test_require_rust_ports_flag_reaches_frozen_smoke_assertion(
+    tmp_path, monkeypatch
+) -> None:
+    seen: dict[str, object] = {}
+    exe_dir = tmp_path / "dist"
+    exe_dir.mkdir()
+    exe_path = exe_dir / f"국회의사중계자막추출기 v{release_mod.Config.VERSION}.exe"
+    exe_path.write_text("", encoding="utf-8")
+
+    monkeypatch.setattr(release_mod, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(
+        release_mod, "_run", lambda label, args, env=None: None
+    )
+    monkeypatch.setattr(
+        release_mod,
+        "_assert_smoke_payload",
+        lambda output_path, **kwargs: seen.update(kwargs),
+    )
+
+    assert release_mod.main(["--skip-live", "--require-rust-ports"]) == 0
+    assert seen.get("require_rust_ports") is True

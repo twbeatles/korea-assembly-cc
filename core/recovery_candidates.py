@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import os
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import Callable
 
 from core.config import Config
 from core.file_io import canonical_path_key, read_limited_json_file

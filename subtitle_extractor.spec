@@ -34,7 +34,7 @@ from pathlib import Path
 block_cipher = None
 
 
-def _load_version_from_readme(default: str = "16.14.19") -> str:
+def _load_version_from_readme(default: str = "16.14.20") -> str:
     spec_path = Path(globals().get("__file__", "subtitle_extractor.spec")).resolve()
     readme_path = spec_path.parent / "README.md"
     try:
@@ -310,6 +310,10 @@ for _ext in _FAST_RUST_EXTS:
         # 목적 경로를 소스트리와 같은 '.fast/lib'으로 맞춰 frozen(_MEIPASS)과
         # 개발 트리 모두에서 스왑 블록의 '../.fast/lib' 계산과 일치시킨다.
         a.binaries.append(('.fast/lib/' + _ext, _ext_path, 'BINARY'))
+    else:
+        # 기능 폴백은 되지만 저속 바이너리가 되므로 빌드 로그에 남긴다.
+        # 릴리스 게이트(release.yml frozen smoke의 rust_ports 검사)가 최종 차단한다.
+        print(f'WARNING: fast-anything Rust extension missing, frozen exe falls back to Python: {_ext}')
 del _ext, _ext_path
 
 pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)

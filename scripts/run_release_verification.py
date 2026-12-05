@@ -19,11 +19,19 @@ def _run(label: str, args: list[str], *, env: dict[str, str] | None = None) -> N
     subprocess.run(args, cwd=REPO_ROOT, env=env, check=True)
 
 
+RUST_PORT_FUNCTIONS = (
+    "get_word_diff",
+    "flatten_subtitle_text",
+    "extract_incremental_text_from_history",
+)
+
+
 def _assert_smoke_payload(
     output_path: Path,
     *,
     expected_kind: str,
     expected_storage_mode: str,
+    require_rust_ports: bool = False,
 ) -> None:
     payload = json.loads(output_path.read_text(encoding="utf-8").strip())
     if payload.get("ok") is not True:
@@ -37,6 +45,21 @@ def _assert_smoke_payload(
         raise RuntimeError(
             f"unexpected storage mode for {expected_kind}: {payload}"
         )
+    if require_rust_ports:
+        rust_ports = payload.get("rust_ports")
+        if not isinstance(rust_ports, dict):
+            raise RuntimeError(
+                f"missing rust_ports payload (old build?): {payload}"
+            )
+        missing = [
+            name
+            for name in RUST_PORT_FUNCTIONS
+            if rust_ports.get(name) is not True
+        ]
+        if missing:
+            raise RuntimeError(
+                f"frozen build lacks active Rust ports {missing}: {payload}"
+            )
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -80,6 +103,12 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--skip-deps",
         action="store_true",
         help="requirements-dev.txt 설치 단계를 건너뜁니다.",
+    )
+    parser.add_argument(
+        "--require-rust-ports",
+        action="store_true",
+        help="frozen smoke에서 Rust 네이티브 포트 3종이 모두 활성이어야 합니다. "
+        "ARM64 등 .pyd 미지원 환경의 릴리스에서는 사용하지 마세요.",
     )
     parser.add_argument(
         "--init-codegraph",
@@ -253,6 +282,7 @@ def main(argv: list[str] | None = None) -> int:
         frozen_smoke_output,
         expected_kind="smoke",
         expected_storage_mode="override",
+        require_rust_ports=bool(args.require_rust_ports),
     )
 
     portable_flag = exe_path.parent / "portable.flag"

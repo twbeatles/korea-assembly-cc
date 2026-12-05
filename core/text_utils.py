@@ -1,12 +1,8 @@
 # -*- coding: utf-8 -*-
 
-import json
-import os
 import re
-import tempfile
 from datetime import datetime
-from pathlib import Path
-from typing import List, Optional, Union
+from typing import Optional
 from core.config import Config
 
 # 공유 공백 규칙 (parity `whitespace`): Python 공백(`str.isspace`, U+001C–U+001F·U+0085 포함)에
@@ -90,7 +86,7 @@ def format_fallback_preview_text(text: str, max_chars: int = 400) -> str:
         return normalized
     return normalized[-max_chars:].strip()
 
-_PLACEHOLDER_PUNCTUATION_RE =re.compile(r"[.…!?,~·:\-_/()\[\]{}\"'`]")
+_PLACEHOLDER_PUNCTUATION_RE = re.compile(r"[.…!?,~·:\-_/()\[\]{}\"'`]")
 _PLACEHOLDER_TEXTS = frozenset({"로딩중", "loading"})
 
 

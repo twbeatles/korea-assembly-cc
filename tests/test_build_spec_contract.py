@@ -57,3 +57,49 @@ def test_fallback_commit_module_is_bundled() -> None:
 def test_missing_interpreter_python3t_with_foreign_copy_fails_the_build() -> None:
     assert "raise SystemExit(" in SPEC
     assert "BUILD_TROUBLESHOOTING.md" in SPEC
+
+
+def test_fast_rust_extensions_are_collected_with_skip_warning() -> None:
+    for name in (
+        "fa_core_text_utils_get_word_diff.pyd",
+        "fa_core_text_utils_flatten_subtitle_text.pyd",
+        "fa_core_subtitle_pipeline_impl_incremental_extract_incremental_text_from_history.pyd",
+    ):
+        assert name in SPEC, name
+    # 목적 경로는 스왑 블록의 '../.fast/lib' 계산과 일치해야 한다.
+    assert "('.fast/lib/' + _ext, _ext_path, 'BINARY')" in SPEC
+    # .pyd 부재 시 조용한 저속 빌드 방지를 위해 빌드 로그에 경고를 남긴다.
+    assert "frozen exe falls back to Python" in SPEC
+
+
+def test_rust_port_binaries_match_hash_manifest() -> None:
+    import hashlib
+
+    manifest_path = (
+        Path(__file__).resolve().parents[1] / ".fast" / "lib" / "SHA256SUMS.txt"
+    )
+    assert manifest_path.is_file(), (
+        "해시 manifest가 없다. python scripts/record_rust_port_hashes.py 실행 후 커밋할 것"
+    )
+    expected: dict[str, str] = {}
+    for line in manifest_path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        digest, name = line.split(None, 1)
+        expected[name.strip()] = digest.strip().lower()
+    assert set(expected) == {
+        "fa_core_text_utils_get_word_diff.pyd",
+        "fa_core_text_utils_flatten_subtitle_text.pyd",
+        (
+            "fa_core_subtitle_pipeline_impl_incremental_"
+            "extract_incremental_text_from_history.pyd"
+        ),
+    }
+    for name, digest in expected.items():
+        path = manifest_path.parent / name
+        assert path.is_file(), f"manifest에 적힌 바이너리가 없다: {name}"
+        actual = hashlib.sha256(path.read_bytes()).hexdigest()
+        assert actual == digest, (
+            f"{name} 해시 불일치(재빌드됨?). "
+            "python scripts/record_rust_port_hashes.py 실행 후 변경분을 함께 커밋할 것"
+        )

@@ -1,29 +1,16 @@
 from __future__ import annotations
 
-import threading
 from typing import Any, cast
 
 from core.config import Config
+from tests.test_support.queue_harness import build_queue_window
 from ui.main_window import MainWindow
-from ui.main_window_common import MainWindowMessageQueue, WorkerQueueMessage
+from ui.main_window_common import WorkerQueueMessage
 from ui.main_window_impl.pipeline_queue import PRIORITY_OVERFLOW_WORKER_TYPES
 
 
 def _build_queue_window() -> MainWindow:
-    win = MainWindow.__new__(MainWindow)
-    win.message_queue = MainWindowMessageQueue(win, maxsize=1)
-    win._worker_message_lock = threading.Lock()
-    win._coalesced_worker_messages = {}
-    win._active_capture_run_id = 7
-    win._overflow_passthrough_lock = threading.Lock()
-    win._overflow_passthrough_messages = []
-    win._overflow_drop_total = 0
-    win._worker_message_coalesce_total = 0
-    win._queue_backpressure_notice_at = {}
-    win._is_stopping = False
-    win._set_status = lambda *_args, **_kwargs: None
-    win._show_toast = lambda *_args, **_kwargs: None
-    return win
+    return build_queue_window(queue_kind="bounded", maxsize=1)
 
 
 def test_preview_messages_coalesce_to_latest_full_snapshot():

@@ -6,6 +6,7 @@ import pytest
 
 from core.config import Config
 from core.resource_budget import ResourceLimitExceeded
+from tests.test_support.queue_harness import build_queue_window
 from ui.main_window import MainWindow
 
 
@@ -38,7 +39,7 @@ def _write_manifest(root, segments: list[str]) -> None:
 
 
 def _window() -> MainWindow:
-    return MainWindow.__new__(MainWindow)
+    return build_queue_window()
 
 
 def test_runtime_manifest_rejects_oversized_referenced_segment(tmp_path, monkeypatch) -> None:

@@ -1,19 +1,8 @@
 # -*- coding: utf-8 -*-
-from collections.abc import Iterable
-import json
 import logging
-import re
 import sqlite3
-import threading
-import time
-from datetime import datetime
-from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
-from uuid import uuid4
 
-from core.config import Config
 from core.database_impl.contracts import DatabaseMixinHost
-from core.models import SubtitleEntry
 
 logger = logging.getLogger("SubtitleExtractor")
 

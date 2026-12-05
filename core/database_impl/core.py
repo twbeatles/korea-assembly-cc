@@ -2,14 +2,12 @@
 from collections.abc import Iterable
 import json
 import logging
-import re
 import sqlite3
 import threading
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
-from uuid import uuid4
+from typing import Any, Optional
 
 from core.config import Config
 from core.database_impl.contracts import DatabaseMixinHost

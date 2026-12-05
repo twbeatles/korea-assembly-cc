@@ -33,3 +33,15 @@ def test_release_frozen_smoke_waits_for_gui_exe_exit_code() -> None:
     assert "$smoke.ExitCode -ne 0" in RELEASE
     assert "--smoke-output" in RELEASE
     assert "$smokeResult.ok" in RELEASE
+
+
+def test_release_frozen_smoke_rejects_build_without_rust_ports() -> None:
+    # 저속(폴백) 바이너리의 조용한 릴리스 방지: smoke JSON rust_ports 3종 전 true 강제.
+    assert "$smokeResult.rust_ports" in RELEASE
+    for name in (
+        "get_word_diff",
+        "flatten_subtitle_text",
+        "extract_incremental_text_from_history",
+    ):
+        assert name in RELEASE, name
+    assert re.search(r"(?m)rust_ports|lacks active Rust ports", RELEASE)

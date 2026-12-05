@@ -84,6 +84,39 @@ def test_storage_resolution_uses_localappdata_for_default_frozen(tmp_path):
     assert resolution.storage_dir == (tmp_path / "localdata" / "AssemblySubtitle" / "Extractor")
 
 
+def test_posix_fallback_prefers_xdg_cache_home(tmp_path, monkeypatch):
+    from core.config_impl.storage import _resolve_local_appdata_dir
+
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdgcache"))
+
+    assert _resolve_local_appdata_dir(platform="posix") == (
+        tmp_path / "xdgcache" / "AssemblySubtitle" / "Extractor"
+    )
+
+
+def test_posix_fallback_uses_dot_cache_without_xdg(tmp_path, monkeypatch):
+    from core.config_impl.storage import _resolve_local_appdata_dir
+
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
+    monkeypatch.delenv("XDG_CACHE_HOME", raising=False)
+
+    assert _resolve_local_appdata_dir(
+        platform="posix", home=str(tmp_path / "home")
+    ) == (tmp_path / "home" / ".cache" / "AssemblySubtitle" / "Extractor")
+
+
+def test_windows_fallback_keeps_appdata_local(tmp_path, monkeypatch):
+    from core.config_impl.storage import _resolve_local_appdata_dir
+
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
+    monkeypatch.delenv("XDG_CACHE_HOME", raising=False)
+
+    assert _resolve_local_appdata_dir(
+        platform="nt", home=str(tmp_path / "home")
+    ) == (tmp_path / "home" / "AppData" / "Local" / "AssemblySubtitle" / "Extractor")
+
+
 def test_storage_resolution_uses_portable_flag_when_present(tmp_path):
     resolution = resolve_storage_resolution(
         frozen=True,

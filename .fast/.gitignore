@@ -25,3 +25,5 @@ startup.R
 bridge.R
 Rprof.out*
 *.rds
+# 커밋 바이너리 무결성 고정용 해시 manifest (검증: test_build_spec_contract.py)
+!lib/SHA256SUMS.txt

@@ -70,6 +70,12 @@ jobs:
           if ($smoke.ExitCode -ne 0) { throw "Frozen smoke check failed: exit $($smoke.ExitCode) $(Get-Content -Raw -ErrorAction SilentlyContinue $smokeJson)" }
           $smokeResult = Get-Content -Raw $smokeJson | ConvertFrom-Json
           if (-not $smokeResult.ok) { throw "Frozen smoke reported failure: $($smokeResult.error)" }
+          # Rust 네이티브 포트 3종이 빠지면 기능은 폴백으로 동작하지만 저속 바이너리가
+          # 되므로 릴리스를 차단한다 (x64 windows-latest 기준, .pyd 동봉 전제).
+          $rustPorts = $smokeResult.rust_ports
+          $rustPortNames = @('get_word_diff', 'flatten_subtitle_text', 'extract_incremental_text_from_history')
+          $missingPorts = @($rustPortNames | Where-Object { -not $rustPorts.$_ })
+          if ($missingPorts.Count -gt 0) { throw "Frozen build lacks active Rust ports: $($missingPorts -join ', ')" }
           $artifactUrl = "https://github.com/twbeatles/korea-assembly-cc/releases/download/v$version/korea-assembly-cc-v$version.exe"
           python scripts/build_update_manifest.py --version $version --artifact $artifact --artifact-url $artifactUrl --output "$env:RUNNER_TEMP/latest.json"
           "ARTIFACT=$artifact" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8

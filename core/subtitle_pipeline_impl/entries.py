@@ -8,8 +8,6 @@ from typing import Any, Optional
 from core import utils
 from core.models import CaptureSessionState, SubtitleEntry
 from core.subtitle_pipeline_impl.history import (
-    _append_confirmed_entry,
-    _replace_tail_confirmed_entry,
     _resolve_merge_gap_seconds,
     _resolve_merge_max_chars,
     _normalize_runtime_text,
@@ -19,8 +17,6 @@ from core.subtitle_pipeline_impl.entry_policy import (
     should_merge_into_last_entry,
 )
 from core.subtitle_pipeline_impl.types import (
-    LARGE_APPEND_MIN,
-    PipelineResult,
     PipelineSourceMeta,
     _create_entry_id,
 )

@@ -15,7 +15,7 @@
 2026-11-29 후속 수정: manifest가 가리키는 segment 파일이 없으면 렌더·검색 경로만 관대 로더로 건너뛰고(경고 1회 + `runtime_segment_skips`), 내보내기·세션 저장·hydrate는 엄격 실패를 유지한다. 추정 2건 종결용 카운터(`stable_row_pending_fallback_drops`, `oversized_raw_inputs`)를 추가하고, 읽기 경로 계산은 `core/runtime_window.py` 순수 함수로 분리했다(mixin은 상태·캐시·I/O 경계만 담당). `scripts/measure_pipeline_timing.py`에 `--live-url/--live-seconds` 실측 모드를 추가했다. 회귀는 `tests/test_audit_followup_20261129.py`, `tests/test_runtime_segment_policy.py`, `tests/test_runtime_window.py`. 전체 790 passed / 20 skipped, pyright 0 errors.
 
 - **목표**: 국회 의사중계 웹사이트에서 AI 자막을 실시간으로 추출
-- **버전**: v16.14.18
+- **버전**: v16.14.20
 - **핵심 가치**: 실시간 자막 캡처, 안정적 멀티스레딩, 모던 UI, SQLite 데이터베이스
 
 ### 관련 문서
@@ -295,6 +295,18 @@ pip install -r requirements-dev.txt
 - **읽기 경로 분리**: `core/runtime_window.py` 신설(locator 정규화·창 구간 선택·슬라이스·경로 해석·세션 순회). mixin은 상태·캐시·I/O만 담당.
 - **측정 스크립트**: `scripts/measure_pipeline_timing.py`에 `--live-url/--live-seconds` 실측 모드 추가. 심야 30초·15초 2회 `ok: true`.
 - **회귀**: `tests/test_audit_followup_20261129.py`, `tests/test_runtime_segment_policy.py`, `tests/test_runtime_window.py`. 전체 790 passed / 20 skipped, pyright 0 errors.
+
+## 8.6 v16.14.20 감사 후속 구조·릴리스 정리 (2026-12-05)
+
+- **구조**: 분할 잔재 import 정리, 큐 테스트 하네스 통합, `__all__`은 `core/utils.py`·`database.py`에 명시.
+- **릴리즈 게이트**: frozen smoke `rust_ports` 전 true 강제, `--require-rust-ports`, spec 경고, 해시 manifest.
+- **회귀**: 전체 812 passed / 21 skipped, pyright 0 errors.
+
+## 8.5 v16.14.19 자막 파이프라인 Rust 포트 (2026-12-02)
+
+- **대상**: `get_word_diff`·`flatten_subtitle_text`(`core/text_utils.py`), `extract_incremental_text_from_history`(`core/subtitle_pipeline_impl/incremental.py`). `.fast/lib/`의 `abi3-py310` `.pyd` 3종을 스왑 블록이 로드하고, 실패 시(`ImportError`)·`FAST_ANYTHING_DISABLE=1`이면 Python 원본이 동작한다. 의미론 변경 없음(상세 `docs/RUST_PORT_PLAN.md`).
+- **아키텍처 한계**: `.pyd`는 x64 전용이라 ARM64에서는 조용히 폴백한다. 릴리스 게이트는 frozen smoke `rust_ports` 3종 전 true를 강제한다(`release.yml`, x64 기준). 로컬 검증은 `run_release_verification.py --require-rust-ports`.
+- **회귀**: `tests/test_rust_python_parity.py`(Rust↔Python 차등 + smoke `rust_ports` 계약), `tests/test_build_spec_contract.py`, `tests/test_release_workflow.py`, `tests/test_release_verification_script.py`.
 
 ## 9. HWPX 기본 내보내기 추가 (2026-03-23)
 

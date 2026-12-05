@@ -2,18 +2,12 @@ from __future__ import annotations
 
 import queue
 
-from ui.main_window import MainWindow
+from tests.test_support.queue_harness import build_queue_window
 from ui.main_window_common import WorkerQueueMessage
 
 
-def _window() -> MainWindow:
-    win = MainWindow.__new__(MainWindow)
-    win.message_queue = queue.Queue()
-    win._worker_message_lock = __import__("threading").Lock()
-    win._coalesced_worker_messages = {}
-    win._active_capture_run_id = 7
-    win._is_active_capture_run = lambda run_id: run_id == 7
-    return win
+def _window():
+    return build_queue_window(queue_kind="plain")
 
 
 def test_preview_messages_receive_monotonic_sequence_per_run() -> None:

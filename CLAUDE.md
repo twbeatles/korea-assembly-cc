@@ -15,7 +15,7 @@
 최신 감사·검증 기준은 [PROJECT_AUDIT.md](PROJECT_AUDIT.md)의 후속 구현 기록을 참고한다. 과거 개별 감사 문서는 Git 이력에 보존하며, 아래 버전별 테스트 수치는 당시 기록이다. 2026-11-03 수정에는 실시간 commit 전달, archive 무결성, 관측 identity, JSON 제한·취소, updater 복구, HWP 원본 보존, 검색 UTF-16, 프리셋 rollback/충돌 확인, stale reflow 거절, strict 병합, 복구 사전검사가 포함된다. 파이프라인 suffix 코어 의미와 배포 버전은 유지한다.
 
 - **목표**: 국회 의사중계 웹사이트에서 AI 자막을 실시간으로 추출하고 저장
-- **버전**: v16.14.19
+- **버전**: v16.14.20
 - **핵심 가치**: 
   - **실시간 스트리밍 자막** (stable row 즉시, 일반 자막 fallback 은 안정 관측 400ms·최대 2초 안 commit)
   - 안정적인 멀티스레딩 아키텍처
@@ -262,7 +262,17 @@ korea-assembly-cc/
 | `_show_db_history()` | **세션 히스토리 조회 (#26)** |
 | `_show_db_search()` | **자막 통합 검색 (#26)** |
 
-## 6. 최신 변경 요약 (v16.14.18 기준)
+## 6. 최신 변경 요약 (v16.14.20 기준)
+
+### 감사 후속 구조·릴리스 정리 (v16.14.20, 2026-12-05)
+- **구조**: 분할 잔재 import 정리, 큐 테스트 하네스 통합(`tests/test_support/queue_harness.py`), `__all__`은 `core/utils.py`·`database.py`에 명시. 과삭제 2건은 전체 스위트가 포착·복구.
+- **릴리스 게이트**: frozen smoke `rust_ports` 전 true 강제(`release.yml`, x64), `--require-rust-ports`, spec 경고, 해시 manifest.
+- **회귀**: 전체 812 passed / 21 skipped, pyright 0 errors.
+
+### 자막 파이프라인 Rust 포트 3종 (v16.14.19, 2026-12-02)
+- **대상**: `get_word_diff`, `flatten_subtitle_text`(`core/text_utils.py`), `extract_incremental_text_from_history`(`core/subtitle_pipeline_impl/incremental.py`). `abi3-py310` `.pyd` 3종을 `.fast/lib/`에 커밋하고 모듈 하단 fast-anything 스왑 블록이 로드한다. 로드 실패(`ImportError`)·`FAST_ANYTHING_DISABLE=1`이면 원래 Python 구현이 그대로 동작한다. 의미론 변경 없음이 전제이며, 상세 범위·주의사항(공백 집합·UTF-8 스칼라 기준)은 `docs/RUST_PORT_PLAN.md`를 따른다.
+- **아키텍처 한계**: `.pyd`는 x64 전용이라 ARM64 Python에서는 로드되지 않고 조용히 폴백한다. 릴리스 게이트는 frozen smoke JSON의 `rust_ports` 3종 전 true를 강제한다(`release.yml`, x64 기준). 로컬 검증은 `run_release_verification.py --require-rust-ports`.
+- **회귀**: `tests/test_rust_python_parity.py`(Rust↔Python 차등 + smoke `rust_ports` 계약), `tests/test_build_spec_contract.py`, `tests/test_release_workflow.py`, `tests/test_release_verification_script.py`.
 
 ### PROJECT_AUDIT 후속: 손상 archive 격리·진단 카운터·읽기 경로 분리 (v16.14.18, 2026-11-29)
 - **손상 segment 격리**: 렌더·검색 경로가 manifest에 적힌 파일이 없어도 예외로 멈추지 않고 건너뛴다(경고 1회 + `runtime_segment_skips`). 내보내기·세션 저장·hydrate는 원본 보존과 함께 실패를 알린다.

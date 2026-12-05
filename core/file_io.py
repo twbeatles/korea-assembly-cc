@@ -2,13 +2,10 @@
 
 import json
 import os
-import re
 import tempfile
 import time
-from datetime import datetime
 from pathlib import Path
-from typing import BinaryIO, Callable, Iterable, Iterator, List, Mapping, Optional, TextIO, Union
-from core.config import Config
+from typing import BinaryIO, Callable, Iterable, Iterator, Mapping, Optional, TextIO, Union
 from core.models import SubtitleEntry
 from core.resource_budget import ResourceLimitExceeded, check_file_size
 

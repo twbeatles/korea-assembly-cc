@@ -1,4 +1,4 @@
-# 🏛️ 국회 의사중계 자막 추출기 (Korea Assembly CC) v16.14.19
+# 🏛️ 국회 의사중계 자막 추출기 (Korea Assembly CC) v16.14.20
 
 대한민국 국회 의사중계 웹사이트의 **실시간 AI 자막**을 수집·정리·검색하고 파일로 저장하는 PySide6 기반 데스크톱 프로그램입니다. 국회 회의와 발언을 실시간으로 기록하거나, 후속 검토를 위한 자막 파일이 필요한 기자·연구자·시민단체·일반 사용자를 위해 만들었습니다.
 
@@ -308,7 +308,7 @@ HWP 저장이 실패하면 기존 파일은 유지됩니다. 세션 병합은 �
 ```bash
 pip install pyinstaller
 pyinstaller subtitle_extractor.spec
-# dist/국회의사중계자막추출기 v16.14.17.exe
+# dist/국회의사중계자막추출기 v16.14.20.exe
 ```
 
 **Portable 모드**: EXE 파일 옆에 `portable.flag` 파일을 만들어두면 로그·세션·DB·설정을 EXE 폴더에 저장합니다.  
@@ -368,6 +368,17 @@ Windows가 기본 지원 대상입니다. Windows ARM64에서는 소스 GUI·Chr
 ---
 
 ## 📝 변경 이력
+
+### v16.14.20 (2026-12-05)
+- **감사 후속 구조·릴리스 정리** — 기능 변경 없이 내부·검증 정비. 분할 잔재 import 정리, 큐 테스트 하네스 통합(`tests/test_support/queue_harness.py`), Rust↔Python 차등 테스트·릴리스 `rust_ports` 게이트·바이너리 해시 고정(`.fast/lib/SHA256SUMS.txt`) 추가
+- **진단 강화** — smoke에 실행 아키텍처(`python_arch`)·Rust 폴백 사유(`rust_port_errors`) 기록. 비-Windows 저장소를 XDG 캐시 관례로 정리(Windows 기본값 불변)
+- 회귀: 전체 812 passed / 21 skipped, pyright 0 errors
+
+### v16.14.19 (2026-12-02)
+- **자막 파이프라인 Rust 포트 3종** — `get_word_diff`, `flatten_subtitle_text`, `extract_incremental_text_from_history`를 Rust로 포팅해 `.fast/lib/`의 `.pyd`로 동봉. 로드 실패·`FAST_ANYTHING_DISABLE=1`이면 Python 원본이 그대로 동작(의미론 변경 없음)
+- **아키텍처 한계 명시** — `.pyd`는 x64 전용이라 ARM64에서는 조용히 폴백한다. 릴리스 게이트는 frozen smoke의 `rust_ports` 3종 전 true를 강제하고, 로컬 검증은 `run_release_verification.py --require-rust-ports`로 수행한다
+- **동등성 회귀** — `tests/test_rust_python_parity.py`가 두 구현에 같은 입력을 넣어 바이트 동일 출력을 요구. Rust 미지원 환경에서는 skip
+- 회귀: `tests/test_build_spec_contract.py`, `tests/test_release_workflow.py`, `tests/test_release_verification_script.py`
 
 ### v16.14.18 (2026-11-29)
 - **손상된 저장 구간이 화면·검색·내보내기를 멈추던 문제 수정** — segment 파일이 없어도 자막 목록 렌더와 검색은 해당 구간을 건너뛰고 계속 동작한다(경고 1회 + 품질 카운터 기록). 내보내기·세션 저장·불러오기는 기존처럼 실패를 알리고 원본을 보존한다
