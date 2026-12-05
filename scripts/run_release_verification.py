@@ -19,10 +19,13 @@ def _run(label: str, args: list[str], *, env: dict[str, str] | None = None) -> N
     subprocess.run(args, cwd=REPO_ROOT, env=env, check=True)
 
 
+# 활성 Rust 포트만 요구한다. `extract_incremental_text_from_history` 포트는
+# 2026-12-05 x64 차등에서 Python과 발산이 확인되어 철회됐다
+# (core/subtitle_pipeline_impl/incremental.py 주석, docs/RUST_PORT_PLAN.md §0).
+# 재포트는 Rust 소스 수정 + x64 재빌드 + 차등 green이 조건이다.
 RUST_PORT_FUNCTIONS = (
     "get_word_diff",
     "flatten_subtitle_text",
-    "extract_incremental_text_from_history",
 )
 
 

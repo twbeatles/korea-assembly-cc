@@ -263,6 +263,7 @@ korea-assembly-cc/
 
 ### 감사 후속 구조·릴리스 정리 (v16.14.20, 2026-12-05)
 - **구조**: 분할 잔재 import 정리(`database_impl` 5종·파사드·core, `__all__`은 `core/utils.py`·`database.py`에 명시), 큐 테스트 하네스 통합, `RUST_FUNCTIONS` 단일 상수원, workload 경로·spacing 정리. 과삭제 2건은 전체 스위트가 포착·복구(§4.5 체크리스트에 원칙 기록).
+- **차등이 포착한 포트 결함 철회**: x64 CI에서 `extract_incremental_text_from_history` 발산 10건(`\x1c-\x1f`) 확인, 스왑 철회·Python 고정. `get_word_diff`·`flatten_subtitle_text` 2종은 일치 확인 후 유지(상세 `docs/RUST_PORT_PLAN.md` §0). 릴리스 게이트는 활성 2종만 요구.
 - **릴리스 게이트**: frozen smoke `rust_ports` 전 true 강제(`release.yml`, x64), `run_release_verification.py --require-rust-ports`, spec `.pyd` 부재 경고, 해시 manifest(`.fast/lib/SHA256SUMS.txt`).
 - **회귀**: `tests/test_rust_python_parity.py`, `tests/test_queue_saturation_recovery.py`, `tests/test_long_session_lifecycle.py`, `tests/test_live_list_contract.py` 등. 전체 812 passed / 21 skipped, pyright 0 errors.
 

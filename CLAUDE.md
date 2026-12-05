@@ -272,6 +272,7 @@ korea-assembly-cc/
 ### 자막 파이프라인 Rust 포트 3종 (v16.14.19, 2026-12-02)
 - **대상**: `get_word_diff`, `flatten_subtitle_text`(`core/text_utils.py`), `extract_incremental_text_from_history`(`core/subtitle_pipeline_impl/incremental.py`). `abi3-py310` `.pyd` 3종을 `.fast/lib/`에 커밋하고 모듈 하단 fast-anything 스왑 블록이 로드한다. 로드 실패(`ImportError`)·`FAST_ANYTHING_DISABLE=1`이면 원래 Python 구현이 그대로 동작한다. 의미론 변경 없음이 전제이며, 상세 범위·주의사항(공백 집합·UTF-8 스칼라 기준)은 `docs/RUST_PORT_PLAN.md`를 따른다.
 - **아키텍처 한계**: `.pyd`는 x64 전용이라 ARM64 Python에서는 로드되지 않고 조용히 폴백한다. 릴리스 게이트는 frozen smoke JSON의 `rust_ports` 3종 전 true를 강제한다(`release.yml`, x64 기준). 로컬 검증은 `run_release_verification.py --require-rust-ports`.
+- **차등이 포착한 포트 결함 철회**: x64 CI에서 `extract_incremental_text_from_history` 발산 10건(`\x1c-\x1f`) 확인, 스왑 철회·Python 고정. 2종은 유지(상세 `docs/RUST_PORT_PLAN.md` §0). 릴리스 게이트는 활성 2종만 요구.
 - **회귀**: `tests/test_rust_python_parity.py`(Rust↔Python 차등 + smoke `rust_ports` 계약), `tests/test_build_spec_contract.py`, `tests/test_release_workflow.py`, `tests/test_release_verification_script.py`.
 
 ### PROJECT_AUDIT 후속: 손상 archive 격리·진단 카운터·읽기 경로 분리 (v16.14.18, 2026-11-29)

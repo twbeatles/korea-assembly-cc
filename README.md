@@ -371,6 +371,7 @@ Windows가 기본 지원 대상입니다. Windows ARM64에서는 소스 GUI·Chr
 
 ### v16.14.20 (2026-12-05)
 - **감사 후속 구조·릴리스 정리** — 기능 변경 없이 내부·검증 정비. 분할 잔재 import 정리, 큐 테스트 하네스 통합(`tests/test_support/queue_harness.py`), Rust↔Python 차등 테스트·릴리스 `rust_ports` 게이트·바이너리 해시 고정(`.fast/lib/SHA256SUMS.txt`) 추가
+- **차등이 포착한 포트 결함 철회** — x64 CI 차등에서 `extract_incremental_text_from_history` Rust 포트의 발산 10건(`\x1c-\x1f` 공백 처리) 확인, 해당 스왑을 철회하고 Python 원본으로 고정. `get_word_diff`·`flatten_subtitle_text` 2종은 일치 확인 후 유지
 - **진단 강화** — smoke에 실행 아키텍처(`python_arch`)·Rust 폴백 사유(`rust_port_errors`) 기록. 비-Windows 저장소를 XDG 캐시 관례로 정리(Windows 기본값 불변)
 - 회귀: 전체 812 passed / 21 skipped, pyright 0 errors
 

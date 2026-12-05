@@ -299,7 +299,8 @@ pip install -r requirements-dev.txt
 ## 8.6 v16.14.20 감사 후속 구조·릴리스 정리 (2026-12-05)
 
 - **구조**: 분할 잔재 import 정리, 큐 테스트 하네스 통합, `__all__`은 `core/utils.py`·`database.py`에 명시.
-- **릴리즈 게이트**: frozen smoke `rust_ports` 전 true 강제, `--require-rust-ports`, spec 경고, 해시 manifest.
+- **릴리즈 게이트**: frozen smoke 활성 `rust_ports` 전 true 강제, `--require-rust-ports`, spec 경고, 해시 manifest.
+- **차등이 포착한 포트 결함 철회**: x64 CI에서 `extract_incremental_text_from_history` 발산 10건(`\x1c-\x1f`) 확인, 스왑 철회·Python 고정. 2종은 유지(`docs/RUST_PORT_PLAN.md` §0).
 - **회귀**: 전체 812 passed / 21 skipped, pyright 0 errors.
 
 ## 8.5 v16.14.19 자막 파이프라인 Rust 포트 (2026-12-02)

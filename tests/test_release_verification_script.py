@@ -230,6 +230,20 @@ def test_assert_smoke_payload_ignores_rust_ports_by_default(tmp_path) -> None:
     )
 
 
+def test_withdrawn_port_is_not_required(tmp_path) -> None:
+    # 2026-12-05 철회: extract 포트가 비활성이어도 게이트는 통과해야 한다.
+    payload = _base_smoke_payload()
+    assert isinstance(payload["rust_ports"], dict)
+    payload["rust_ports"]["extract_incremental_text_from_history"] = False
+    path = _write_smoke_payload(tmp_path, payload)
+    release_mod._assert_smoke_payload(
+        path,
+        expected_kind="smoke",
+        expected_storage_mode="override",
+        require_rust_ports=True,
+    )
+
+
 def test_require_rust_ports_flag_reaches_frozen_smoke_assertion(
     tmp_path, monkeypatch
 ) -> None:

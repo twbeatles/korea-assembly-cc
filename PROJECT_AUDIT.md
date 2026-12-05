@@ -11,7 +11,7 @@
 | 항목 | 상태 | 구현 | 회귀 |
 |---|---|---|---|
 | ISSUE-001 ARM64 폴백 명시·게이트 | Fixed | smoke에 `python_arch`·`rust_port_errors`·`rust_ports_disabled_by_env` 추가, 릴리스 게이트는 frozen smoke `rust_ports` 3종 전 true 강제(`release.yml`, x64 기준), `run_release_verification.py --require-rust-ports` 추가, spec `.pyd` 부재 시 빌드 로그 경고 | `test_smoke_reports_rust_ports_contract`(계약), `test_release_frozen_smoke_rejects_build_without_rust_ports`, `--require-rust-ports` 전달·판정 5건, spec 수집·경고 계약 |
-| ISSUE-002 Rust↔Python 차등 테스트 | Fixed | `tests/test_rust_python_parity.py` 신설(자식 프로세스 ×2, Rust 시도/강제 Python, 결정적 코퍼스 약 380건, 바이트 동일 비교; Rust 미지원 시 skip) + `tests/test_support/rust_parity_driver.py` | ARM64에서 skip(사유 명시) 확인, x64 CI에서 비교 실행 |
+| ISSUE-002 Rust↔Python 차등 테스트 | Fixed | `tests/test_rust_python_parity.py` 신설(자식 프로세스 ×2, Rust 시도/강제 Python, 결정적 코퍼스 약 380건, 바이트 동일 비교; Rust 미지원 시 skip) + `tests/test_support/rust_parity_driver.py` | ARM64에서 skip(사유 명시) 확인. x64 CI 첫 실행에서 `extract_incremental_text_from_history` 발산 10건(`\x1c-\x1f`)을 포착 → 해당 스왑 철회·Python 고정(아래 정정 참조). 2종은 일치 확인 후 유지 |
 | ISSUE-003 조용한 저속 빌드 | Fixed | spec skip 경고 + 릴리스 게이트 강제(위와 동일). `test_build_spec_contract.py`에 수집·경고·해시 계약 추가 | `test_fast_rust_extensions_are_collected_with_skip_warning` 통과 |
 | 커밋 바이너리 해시 고정 (Phase 3) | Done | `.fast/lib/SHA256SUMS.txt` + `scripts/record_rust_port_hashes.py` + `.gitignore` 예외 | `test_rust_port_binaries_match_hash_manifest` 통과 |
 | 비-Windows 저장소 경로 (Phase 3) | Done | `_resolve_local_appdata_dir`에 XDG 캐시 폴백(`$XDG_CACHE_HOME`, 없으면 `~/.cache`), Windows 기본값·기존 테스트 계약 유지 | posix/xdg·posix/dot-cache·nt 3건 통과 |
@@ -22,6 +22,11 @@
 | 신규 기능 체크리스트 (Phase 3) | Done | `AGENTS.md` §4.5 신설 | — (문서) |
 
 검증: 전체 pytest **812 passed, 21 skipped**, pyright **0 errors / 0 warnings**. ruff는 프로젝트 게이트가 아니며, 변경 파일의 신규 ruff 지적 3건(ISC004 2건·UP037 1건)은 수정, 나머지는 HEAD 베이스라인과 동일한 기존 관례(UP009·I001·BLE001·TRY004)임을 확인했다.
+
+### 정정 (2026-12-05, CI 후속)
+
+- §4 ISSUE-002의 "현재 시점의 발산 증거는 없다"는 감사 시점(ARM64 폴백 경로만 실행) 기준이며, 이후 x64 CI에서 차등 테스트가 실제 발산 10건을 포착했다(전부 `extract_incremental_text_from_history`, `\x1c-\x1f` 포함 입력). 원인은 R1 정규식 묶음의 Python `\s`/`strip()` 집합과 Rust `char::is_whitespace` 집합의 차이이며, 공유 계약상 Python이 올바르다.
+- 조치: 해당 스왑을 철회하고 Python 원본으로 고정했다(`core/subtitle_pipeline_impl/incremental.py` 주석, `docs/RUST_PORT_PLAN.md` §0). 릴리스 게이트는 활성 2종만 요구하도록 축소했다. `.pyd` 파일·해시 manifest·spec 수집은 그대로 두었다(미사용 상태로 동봉).
 
 ---
 

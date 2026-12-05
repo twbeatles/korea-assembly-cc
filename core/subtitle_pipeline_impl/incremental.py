@@ -120,21 +120,10 @@ def extract_incremental_text_with_recent_history(
 
     return extract_incremental_text_from_history(raw_text, full_history, settings)
 
-# >>> fast-anything: core.subtitle_pipeline_impl.incremental.extract_incremental_text_from_history >>>
-# Uses the verified Rust port. FAST_ANYTHING_DISABLE=1 runs the Python above instead.
-# Undo with:  fast-anything disable core.subtitle_pipeline_impl.incremental.extract_incremental_text_from_history
-def _fast_anything_load():
-    import os, sys
-    if os.environ.get("FAST_ANYTHING_DISABLE"):
-        return None
-    lib = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../.fast/lib"))
-    if lib not in sys.path:
-        sys.path.append(lib)
-    try:
-        from fa_core_subtitle_pipeline_impl_incremental_extract_incremental_text_from_history import extract_incremental_text_from_history  # pyright: ignore[reportMissingImports]
-    except ImportError:
-        return None
-    return extract_incremental_text_from_history
-extract_incremental_text_from_history = _fast_anything_load() or extract_incremental_text_from_history
-del _fast_anything_load
-# <<< fast-anything: core.subtitle_pipeline_impl.incremental.extract_incremental_text_from_history <<<
+# fast-anything 스왑 철회 (2026-12-05):
+# `extract_incremental_text_from_history` Rust 포트는 x64 CI 차등 테스트에서
+# Python과 바이트 발산 10건이 확인됐다(`\x1c-\x1f` 공백 처리 차이. 프로젝트 공백
+# 계약상 Python이 올바르다). fast-anything CLI가 없는 환경이라 스왑 블록을 직접
+# 제거하고 Python 원본으로 고정한다. .pyd 파일 자체는 `.fast/lib/`에 남겨두며,
+# 재포트는 Rust 소스 수정 + x64 재빌드 + 차등 green이 조건이다.
+# (상세: docs/RUST_PORT_PLAN.md §0, tests/test_rust_python_parity.py)

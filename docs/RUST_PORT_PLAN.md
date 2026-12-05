@@ -1,5 +1,18 @@
 # Rust 포트 계획 (fast-anything)
 
+## 0. 상태 변경 (2026-12-05) — `extract_incremental_text_from_history` 포트 철회
+
+- x64 CI의 `tests/test_rust_python_parity.py` 차등에서 Python 대비 바이트 발산 10건이 확인됐다.
+  전부 `\x1c-\x1f` 포함 입력에서 발생한다. 원인: R1 정규식 묶음(`RE_MULTI_SPACE`=`\s+`, `str.strip()`)이
+  Python `str.isspace()` 집합(`\x1c-\x1f`·`\x85` 포함)을 쓰는 반면, Rust 측은 `char::is_whitespace`
+  (Unicode White_Space, `\x1c-\x1f` 미포함) 기준이다. 공유 계약(`parity/capture-contract.json`
+  `whitespace` 합집합)상 Python이 올바르므로 포트 쪽을 고쳐야 한다.
+- 조치: `core/subtitle_pipeline_impl/incremental.py`의 fast-anything 스왑 블록을 제거하고 Python 원본으로
+  고정했다(`fast-anything` CLI가 없는 환경이라 직접 제거, 원본 함수는 미편집).
+  `get_word_diff`·`flatten_subtitle_text` 2종은 차등 262건 일치로 유지한다.
+- 재개 조건: Rust 소스의 공백 판정을 Python 집합과 일치시킨 뒤 x64 재빌드 → `.pyd` 교체 →
+  `scripts/record_rust_port_hashes.py` manifest 갱신 → 차등 green. 그 전까지 릴리스 게이트는 활성 2종만 요구한다.
+
 - 근거 문서: `docs/BOTTLENECK_RUST_ANALYSIS.md` (상태: 부분 완료, `fast-anything scan/bench` 미실행)
 - 스킬 절차: `fast-anything` 스킬 (`scan → port → Rust 작성 → verify → enable → bench → report`)
 - 진입점: `국회의사중계 자막.py`, 빌드 스펙: `subtitle_extractor.spec`

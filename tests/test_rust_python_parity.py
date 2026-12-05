@@ -225,9 +225,7 @@ def test_smoke_reports_rust_ports_contract(tmp_path) -> None:
     for name in RUST_FUNCTIONS:
         assert name in rust_port_errors, rust_port_errors
         assert isinstance(rust_port_errors[name], str), rust_port_errors
-    # 폴백 보고의 정합: 환경 변수가 아닌 로드 실패로 비활성화된 포트는
-    # 사유 문자열이 있어야 한다.
-    disabled_by_env = bool(payload.get("rust_ports_disabled_by_env"))
-    for name in RUST_FUNCTIONS:
-        if rust_ports[name] is False and not disabled_by_env:
-            assert rust_port_errors[name], (name, payload)
+    # `rust_port_errors`는 import 실패 사유만 담는다. 의도적 철회(스왑 제거로
+    # import는 성공하지만 비활성)처럼 사유가 빈 문자열인 경우가 있으므로,
+    # 여기서는 키·타입 계약만 고정하고 강제 게이트는 --require-rust-ports가 담당한다.
+    assert isinstance(payload.get("rust_ports_disabled_by_env"), bool)
