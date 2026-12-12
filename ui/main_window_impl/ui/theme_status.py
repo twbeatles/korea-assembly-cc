@@ -95,6 +95,21 @@ class MainWindowUIThemeStatusMixin(MainWindowHost):
                 self._show_toast("수동 중지 시 Chrome 창을 종료합니다.", "info")
 
 
+    def _toggle_auto_save_session_on_stop(self):
+            """수집 종료 시 세션 자동 저장 옵션 토글 (메뉴)."""
+            self.auto_save_session_on_stop = bool(
+                self.auto_save_session_on_stop_action.isChecked()
+            )
+            self._save_setting_value(
+                "auto_save_session_on_stop",
+                self.auto_save_session_on_stop,
+                context="세션 자동 저장 설정 저장",
+            )
+            if self.auto_save_session_on_stop:
+                self._show_toast("수집 종료 시 세션을 자동으로 저장합니다.", "info")
+            else:
+                self._show_toast("수집 종료 시 자동 저장하지 않습니다.", "info")
+
     def _toggle_confirm_escape_stop(self):
             """Esc 중지 확인 옵션 토글 (메뉴)"""
             self._set_confirm_escape_stop(self.confirm_escape_stop_action.isChecked())

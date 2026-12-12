@@ -303,6 +303,14 @@ class MainWindowDatabaseWorkerMixin(MainWindowHost):
                 self._set_status("세션 삭제 완료", "success")
                 return
 
+            if task_name == "db_committee_list":
+                names = result if isinstance(result, list) else []
+                self._db_committee_name_cache = [str(n) for n in names if str(n or "")]
+                self._populate_db_search_committee_combo(
+                    list(self._db_committee_name_cache)
+                )
+                return
+
             if task_name == "db_search":
                 query = str(context.get("query", "")).strip()
                 if request_token and request_token != int(
@@ -316,11 +324,13 @@ class MainWindowDatabaseWorkerMixin(MainWindowHost):
                     )
                     self._set_status("자막 검색 결과 없음", "info")
                     return
+                search_filters = context.get("filters")
                 self._show_db_search_results(
                     query,
                     results,
                     page_size=int(context.get("limit", Config.DB_SEARCH_PAGE_SIZE) or Config.DB_SEARCH_PAGE_SIZE),
                     request_token=request_token,
+                    filters=dict(search_filters) if isinstance(search_filters, dict) else None,
                 )
                 self._set_status(f"자막 검색 완료 ({len(results)}건)", "success")
                 return
@@ -444,6 +454,9 @@ class MainWindowDatabaseWorkerMixin(MainWindowHost):
         ) -> None:
             """DB 비동기 작업 실패 처리 (UI 스레드)."""
             context = context or {}
+            if task_name == "db_committee_list":
+                # 위원회 목록 캐시는 best-effort라 조용히 무시한다.
+                return
             request_token = int(context.get("request_token", 0) or 0)
             if task_name == "db_search" and request_token:
                 if request_token != int(self.__dict__.get("_db_search_request_token", 0)):

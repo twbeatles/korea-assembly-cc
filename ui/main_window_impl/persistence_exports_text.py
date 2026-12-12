@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 
+import csv
+import io
 import os
 import sys
 import tempfile
@@ -268,3 +270,85 @@ class MainWindowPersistenceExportsTextMixin(MainWindowHost):
                 utils.atomic_write_text_via_writer(filepath, writer, encoding="utf-8")
 
             self._save_in_background(do_save, path, "VTT 저장 완료!", "VTT 저장 실패")
+
+    @staticmethod
+    def _sanitize_csv_cell(value: str) -> str:
+            """수식 주입 방지: `= + - @` 시작 셀에 `'` 접두."""
+            text = str(value or "")
+            if text[:1] in ("=", "+", "-", "@"):
+                return "'" + text
+            return text
+
+    def _iter_csv_rows(self, prepared_entries, runtime_root=None, runtime_manifest=None):
+            header = [
+                "entry_id",
+                "start_time",
+                "end_time",
+                "text",
+                "speaker_changed",
+                "speaker_channel",
+            ]
+            yield header
+            for entry in self._iter_full_session_entries(
+                prepared_entries,
+                runtime_root=runtime_root,
+                runtime_manifest=runtime_manifest,
+            ):
+                start = entry.start_time or entry.timestamp
+                end = entry.end_time or entry.timestamp
+                try:
+                    start_iso = start.isoformat() if start is not None else ""
+                except Exception:
+                    start_iso = ""
+                try:
+                    end_iso = end.isoformat() if end is not None else ""
+                except Exception:
+                    end_iso = ""
+                yield [
+                    str(entry.entry_id or ""),
+                    start_iso,
+                    end_iso,
+                    self._sanitize_csv_cell(str(entry.text or "")),
+                    "1" if bool(entry.speaker_changed) else "0",
+                    str(entry.speaker_channel or ""),
+                ]
+
+    def _save_csv(self):
+            """CSV 저장 (N-3, 원자료 형식·문단화 미적용)."""
+            prepared_entries = self._build_persistent_entries_snapshot()
+            runtime_root, runtime_manifest = self._snapshot_runtime_stream_context()
+            if not prepared_entries and not runtime_manifest:
+                QMessageBox.warning(self, "알림", "저장할 내용이 없습니다.")
+                return
+
+            filename = self._generate_smart_filename("csv")
+            path, _ = QFileDialog.getSaveFileName(
+                self, "CSV 저장", filename, "CSV (*.csv)"
+            )
+
+            if not path:
+                return
+
+            def do_save(filepath):
+                def writer(handle) -> None:
+                    text_buffer = io.StringIO()
+                    csv_writer = csv.writer(text_buffer, lineterminator="\n")
+                    row_count = 0
+                    for row in self._iter_csv_rows(
+                        prepared_entries,
+                        runtime_root=runtime_root,
+                        runtime_manifest=runtime_manifest,
+                    ):
+                        csv_writer.writerow(row)
+                        row_count += 1
+                    if row_count <= 1:
+                        raise RuntimeError("저장할 유효 자막이 없습니다.")
+                    handle.write(text_buffer.getvalue())
+
+                utils.atomic_write_text_via_writer(
+                    filepath,
+                    writer,
+                    encoding="utf-8-sig",
+                )
+
+            self._save_in_background(do_save, path, "CSV 저장 완료!", "CSV 저장 실패")

@@ -1,8 +1,8 @@
-# 🏛️ 국회 의사중계 자막 추출기 (Korea Assembly CC) v16.14.20
+# 🏛️ 국회 의사중계 자막 추출기 (Korea Assembly CC) v16.15.1
 
 대한민국 국회 의사중계 웹사이트의 **실시간 AI 자막**을 수집·정리·검색하고 파일로 저장하는 PySide6 기반 데스크톱 프로그램입니다. 국회 회의와 발언을 실시간으로 기록하거나, 후속 검토를 위한 자막 파일이 필요한 기자·연구자·시민단체·일반 사용자를 위해 만들었습니다.
 
-수집한 자막은 TXT, SRT, VTT, DOCX, HWPX, HWP, RTF, JSON 세션으로 저장할 수 있습니다. Python과 Chrome을 설치한 뒤 아래 설치 방법의 명령으로 바로 실행할 수 있으며, 최신 배포본은 [GitHub Releases](https://github.com/twbeatles/korea-assembly-cc/releases)에서 받을 수 있습니다.  
+수집한 자막은 TXT, SRT, VTT, CSV, DOCX, HWPX, HWP, RTF, JSON 세션으로 저장할 수 있습니다. Python과 Chrome을 설치한 뒤 아래 설치 방법의 명령으로 바로 실행할 수 있으며, 최신 배포본은 [GitHub Releases](https://github.com/twbeatles/korea-assembly-cc/releases)에서 받을 수 있습니다.  
 별도 프로그램 설치 없이 브라우저에서 바로 사용하고 싶다면 [Chrome 확장 프로그램](https://chromewebstore.google.com/detail/khchppfkjljacdhohihlpkbbkddmoghk)을 이용할 수도 있습니다.
 
 ![Python](https://img.shields.io/badge/Python-3.10+-blue)
@@ -49,7 +49,7 @@
 | **형태** | Windows 독립 GUI 데스크톱 프로그램 (PySide6) | Chrome 브라우저 확장 프로그램 (Manifest V3) |
 | **설치 방법** | [GitHub Releases](https://github.com/twbeatles/korea-assembly-cc/releases)에서 EXE 다운로드 또는 Python 실행 | [Chrome 웹 스토어](https://chromewebstore.google.com/detail/khchppfkjljacdhohihlpkbbkddmoghk) 원클릭 설치 (가장 간편) |
 | **수집 환경** | 백그라운드(헤드리스) 또는 브라우저 자동 제어 수집 | 의사중계 시청 중 우측 페이지 패널에서 바로 수집 |
-| **내보내기 형식** | TXT · SRT · VTT · **DOCX · HWPX · HWP · RTF** · JSON | TXT · SRT · VTT · JSON · MD · CSV |
+| **내보내기 형식** | TXT · SRT · VTT · CSV · **DOCX · HWPX · HWP · RTF** · JSON | TXT · SRT · VTT · JSON · MD · CSV |
 | **저장소** | 로컬 파일 및 SQLite 데이터베이스 | 브라우저 로컬 스토리지 (IndexedDB) |
 | **추천 상황** | 영상 시청 없이 백그라운드에서 장시간 수집하거나 한글/워드 보고서 문서가 필요한 경우 | 중계 영상을 시청하며 간편하게 자막을 확인·복사·저장하려는 경우 |
 
@@ -69,7 +69,7 @@
 - 사용자 정의 프리셋 추가 및 관리
 
 ### 💾 다양한 저장 형식
-TXT, SRT, VTT, DOCX, HWPX, HWP, RTF, JSON 세션
+TXT, SRT, VTT, CSV, DOCX, HWPX, HWP, RTF, JSON 세션
 
 ### 🔍 검색 및 편집
 - 수집된 **전체 자막** 실시간 검색 (Ctrl+F)
@@ -308,7 +308,7 @@ HWP 저장이 실패하면 기존 파일은 유지됩니다. 세션 병합은 �
 ```bash
 pip install pyinstaller
 pyinstaller subtitle_extractor.spec
-# dist/국회의사중계자막추출기 v16.14.20.exe
+# dist/국회의사중계자막추출기 v16.15.1.exe
 ```
 
 **Portable 모드**: EXE 파일 옆에 `portable.flag` 파일을 만들어두면 로그·세션·DB·설정을 EXE 폴더에 저장합니다.  
@@ -357,7 +357,9 @@ Windows가 기본 지원 대상입니다. Windows ARM64에서는 소스 GUI·Chr
 
 | 문서 | 내용 |
 |------|------|
-| [CLAUDE.md](CLAUDE.md) | 아키텍처, 핵심 규칙, 개발 가이드 |
+| [AGENTS.md](AGENTS.md) | 아키텍처, 핵심 규칙, 개발 가이드(단일 원본) |
+| [CHANGELOG.md](CHANGELOG.md) | 버전별 변경 메모(단일 원본) |
+| [CLAUDE.md](CLAUDE.md) | Claude Code 안내(AGENTS.md 포인터) |
 | [PROJECT_AUDIT.md](PROJECT_AUDIT.md) | 현재 감사·수정 상태, 실행한 검증과 남은 실기기 확인. 과거 개별 감사 문서는 Git 이력에 보존 |
 | [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) | 릴리스·서명·프라이버시·CI 배포 체크리스트 |
 | [docs/CHROME_EXTENSION_PARITY.md](docs/CHROME_EXTENSION_PARITY.md) | Chrome 확장과 수집 계약 정합 |
@@ -369,164 +371,16 @@ Windows가 기본 지원 대상입니다. Windows ARM64에서는 소스 GUI·Chr
 
 ## 📝 변경 이력
 
-### v16.14.20 (2026-12-05)
-- **감사 후속 구조·릴리스 정리** — 기능 변경 없이 내부·검증 정비. 분할 잔재 import 정리, 큐 테스트 하네스 통합(`tests/test_support/queue_harness.py`), Rust↔Python 차등 테스트·릴리스 `rust_ports` 게이트·바이너리 해시 고정(`.fast/lib/SHA256SUMS.txt`) 추가
-- **차등이 포착한 포트 결함 철회** — x64 CI 차등에서 `extract_incremental_text_from_history` Rust 포트의 발산 10건(`\x1c-\x1f` 공백 처리) 확인, 해당 스왑을 철회하고 Python 원본으로 고정. `get_word_diff`·`flatten_subtitle_text` 2종은 일치 확인 후 유지
-- **진단 강화** — smoke에 실행 아키텍처(`python_arch`)·Rust 폴백 사유(`rust_port_errors`) 기록. 비-Windows 저장소를 XDG 캐시 관례로 정리(Windows 기본값 불변)
-- 회귀: 전체 812 passed / 21 skipped, pyright 0 errors
+### v16.15.1 (2026-12-13)
+- **감사 후속 수정** — 알림 이력의 archive 이동·대체 동선, 이력 초기화 일원화, 위원회 목록 비동기 캐시, 자동 저장 30개 보존·스마트 파일명·상태 요약 병합, DB 날짜 KST 통일, drift/smoke job 분리
+- 전체 이력은 [`CHANGELOG.md`](CHANGELOG.md)를 본다.
 
-### v16.14.19 (2026-12-02)
-- **자막 파이프라인 Rust 포트 3종** — `get_word_diff`, `flatten_subtitle_text`, `extract_incremental_text_from_history`를 Rust로 포팅해 `.fast/lib/`의 `.pyd`로 동봉. 로드 실패·`FAST_ANYTHING_DISABLE=1`이면 Python 원본이 그대로 동작(의미론 변경 없음)
-- **아키텍처 한계 명시** — `.pyd`는 x64 전용이라 ARM64에서는 조용히 폴백한다. 릴리스 게이트는 frozen smoke의 `rust_ports` 3종 전 true를 강제하고, 로컬 검증은 `run_release_verification.py --require-rust-ports`로 수행한다
-- **동등성 회귀** — `tests/test_rust_python_parity.py`가 두 구현에 같은 입력을 넣어 바이트 동일 출력을 요구. Rust 미지원 환경에서는 skip
-- 회귀: `tests/test_build_spec_contract.py`, `tests/test_release_workflow.py`, `tests/test_release_verification_script.py`
-
-### v16.14.18 (2026-11-29)
-- **손상된 저장 구간이 화면·검색·내보내기를 멈추던 문제 수정** — segment 파일이 없어도 자막 목록 렌더와 검색은 해당 구간을 건너뛰고 계속 동작한다(경고 1회 + 품질 카운터 기록). 내보내기·세션 저장·불러오기는 기존처럼 실패를 알리고 원본을 보존한다
-- **진단 카운터 3종 추가** — `runtime_segment_skips`, `stable_row_pending_fallback_drops`, `oversized_raw_inputs` (JSON·runtime·DB `capture_quality`로 보존, 실사이트 빈도 측정용)
-- **읽기 경로 순수 함수 분리** — `core/runtime_window.py` 신설(locator 정규화·창 구간 선택·슬라이스·경로 해석·세션 순회), mixin은 상태·캐시·I/O 경계만 담당. 손상 입력 벡터 테스트 포함
-- **파이프라인 타이밍 측정 스크립트** — `scripts/measure_pipeline_timing.py` (합성 이벤트 4종 + `--live-url/--live-seconds` 실측 모드)
-- 회귀: `tests/test_runtime_segment_policy.py`, `tests/test_runtime_window.py`, `tests/test_audit_followup_20261129.py`, 손상 archive 테스트 2건 수정(타이머 비의존화). 전체 **790 passed / 20 skipped**, pyright **0 errors**
-
-### v16.14.17 (2026-11-20)
-- **발언자 전환 직전 자막 유실 수정** — 자막 영역이 비워지기 직전 0.4초 안에 갱신된 마지막 어절이 저장되지 않던 문제. 화면 clear 신호를 받으면 대기 중인 텍스트를 먼저 저장한다
-- **연속 발언 저장 지연 상한** — 텍스트가 쉬지 않고 바뀌는 동안 저장·타임스탬프가 계속 밀리던 문제. 최대 2초 안에 저장한다
-- 위 두 규칙은 Chrome 확장과 같은 공유 계약(`parity/` `fallbackCommitMaxWaitMs`, `commitPendingFallbackOnReset`, `fallbackCommitGate` 벡터)으로 고정했고 확장도 함께 수정
-- **시간 역순 자막 내보내기** — 시간순 정렬 없이 병합한 세션에서 타임스탬프 문단이 한 덩어리로 뭉치고 SRT/VTT 큐가 0초가 되던 문제 수정
-- **업데이트 임시 파일 정리** — 업데이트마다 남던 helper EXE 사본과 중단된 교체 임시 파일을 다음 시작 때 삭제
-- 품질 진단(`capture_quality`)에 `fallback_reset_flushes`, `fallback_max_wait_commits` 추가
-- **Chrome 확장과 동일성 검증** — 같은 무작위 입력을 두 구현에 넣어 비교하는 `scripts/parity_differential.py` 추가. 찾아낸 공백 문자 처리 차이(제어문자·BOM)를 공유 계약 `whitespace`로 통일
-- **빌드·릴리스** — 로컬 3.15 빌드 EXE가 실행되지 않던 문제(다른 Python의 `python3t.dll` 번들) 수정, 릴리스 워크플로를 Python 3.15로 올리고 frozen smoke가 실제로 종료 코드를 확인하도록 수정. 기록: [`docs/BUILD_TROUBLESHOOTING.md`](docs/BUILD_TROUBLESHOOTING.md)
-- 회귀: `tests/test_project_audit_20261116.py`, `tests/test_parity_contract.py`, `tests/test_build_spec_contract.py`, `tests/test_release_workflow.py`
-
-### 감사 후속 수정 (2026-11-08, 배포 버전 유지)
-
-- 내부 메시지 큐가 가득 찬 직후 자막 화면이 지워지면(발언 교체), 이미 기록된 발언이 한 번 더 추가될 수 있던 문제를 고쳤습니다. 자막 관측·화면 지움·재연결 신호를 발생 순서대로 반영합니다.
-- 큐 포화로 실제로 메시지가 버려진 수집은 중지/완료 상태 메시지에 드롭 건수를 함께 표시합니다.
-- 로컬 전체 테스트 **728 passed / 20 skipped**(QtWebEngine이 없는 ARM64에서 브라우저 DOM 17건 skip), pyright **0 errors / 0 warnings**. 상세는 [감사 문서](PROJECT_AUDIT.md)를 참고하세요.
-
-### 감사 후속 수정 (2026-11-07, 배포 버전 유지)
-
-- 내부 메시지 큐가 가득 찬 직후 수집이 끝나면 마지막 발언이 빠질 수 있던 문제를 고쳤습니다. 순서가 어긋나 도착한 자막 관측도 버리지 않고 순서대로 반영합니다.
-- 비정상 종료된 장시간 세션 보관본이 다른 프로그램의 같은 프로세스 번호 때문에 `백업에서 세션 복구` 목록에서 사라지던 문제를 고쳤습니다.
-- 로컬 전체 테스트 **715 passed / 20 skipped**(QtWebEngine이 없는 ARM64에서 브라우저 DOM 17건 skip, Chrome으로 별도 통과), pyright **0 errors / 0 warnings**. 상세는 [감사 문서](PROJECT_AUDIT.md)를 참고하세요.
-
-### 감사 후속 수정 (2026-11-05, 배포 버전 유지)
-
-- 파일 선택 후 저장 데이터·archive manifest·revision을 함께 확보하고 메타데이터까지 고정하여, 저장 중 새 발언을 저장 완료로 오판하지 않도록 수정했습니다.
-- 종료 메시지 전에 대기 자막을 반영하고, 마지막 fallback의 실시간 기록·키워드 알림·미저장 상태·복구 정보를 갱신합니다. 이미 확정된 structured row의 중복 snapshot도 차단했습니다.
-- 포인터 없이 실행할 수 있는 수동 복구 메뉴와 취소 가능한 백그라운드 후보 검색을 추가했습니다. 후보 수·읽기 용량·탐색 경로에 전체 상한을 적용합니다.
-- 새 회귀를 CI·릴리스 검증기에 포함하고 최소 Python 및 다른 OS의 소스 호환성 작업을 추가했습니다. 로컬 전체 테스트는 **723 passed / 3 skipped**, pyright는 **202 files / 0 errors / 0 warnings**였습니다. 원격 CI·실기기 미확인 항목은 [감사 문서](PROJECT_AUDIT.md)에 구분했습니다.
-
-### v16.14.16 (2026-10-22)
-- **Chrome 확장 수집 알고리즘 정합 2차 + 공유 계약 `parity/`** — 확장 저장소와 같은 내용의 `parity/capture-contract.json`·`pipeline-vectors.json` 으로 두 구현을 테스트(`tests/test_parity_contract.py`)와 `scripts/check_parity_sync.py` 로 대조
-- **자막 본문 손실 수정** — `2026년` 처럼 `숫자4자리+년` 표현을 자막에서 지우던 동작 제거
-- **로딩 문구 차단** — 사이트의 `로딩중..`/`Loading...` 이 자막으로 저장되던 문제 수정
-- **일반 자막(본회의) 안정화** — 고정 키가 없는 행과 container 텍스트는 같은 텍스트가 2회 관측되거나 400ms 유지된 뒤에만 저장, 미확정 판정(배경 이미지·96개 샘플)과 container 차단 해제(연속 6회) 정합
-- **병합·keepalive 규칙 통일** — 화자 경계는 알려진 화자색일 때만, fallback 은 새 항목으로 분리, `speaker_changed` 설정, 종료 시각 연장은 화면 텍스트가 마지막 자막으로 끝날 때만
-- 회귀: `tests/test_parity_contract.py`, `tests/test_chrome_parity_20261022.py`
-
-### v16.14.15 (2026-10-21)
-- **업데이터 교체 방식 변경(rename 스왑)** — 실행 중 exe 덮어쓰기(WinError 5) 대신 설치본→백업 이름 변경 후 새 파일을 목표 경로로 이동. 첫 이동 실패 시 설치본 유지, 낡은 백업은 덮어쓰기, 두 이동 사이 중단 시 다음 실행에서 백업 복구
-- **자식 프로세스 환경 정리** — helper·재시작·`--smoke` 실행 시 PyInstaller 부트로더 환경(`_MEIPASS2`·`_PYI_*`)을 제거하고 라이브러리 경로를 원복
-- **업데이트 후 자동 재시작** — helper 성공 시 설치된 버전을 다시 실행(`--no-relaunch`로 비활성화 가능)
-- 회귀: `tests/test_update_installer.py`, `tests/test_apply_update_script.py`
-
-### v16.14.14 (2026-10-18)
-- **자동 줄넘김 정리 전면 정비** — 기존에는 엔트리 내부 개행만 정리해 실질 효과가 없었음. 이제 타임스탬프 간격마다 문단을 나누고 같은 간격 안의 자막을 화자와 무관하게 한 문단으로 이어 붙임
-- **적용 범위** — 자막 화면, TXT/DOCX/HWPX/HWP/RTF 저장, 클립보드 복사. 저장된 `SubtitleEntry`·SRT/VTT·세션 JSON·DB는 변경 없음
-- **간격 선택·툴팁** — `⏱️ 간격`(30초/1분/2분/5분) 옵션 추가, 체크박스에 예시 포함 설명 툴팁, 툴바 `✨ 줄넘김 정리`(1회 데이터 리플로우)와의 차이 명시
-- 회귀: `tests/test_timestamp_blocks.py`
-
-### v16.14.12 (2026-10-01)
-- **수집 중지 UX 개선** — 수집 중 Esc 입력 시 확인 창을 표시하고, 메뉴/단축키와 상태 표시 흐름을 정리했습니다.
-- **UI 흐름 정리** — 테마와 수집 제어 화면의 상태 표현을 다듬고 회귀 테스트를 추가했습니다.
-
-### v16.14.11 (2026-09-17)
-- **의사중계 사이트 계약 동기화** — 청문회/공청회 live_list xcode `97`(구 99), 기후노동위 공식명 `기후에너지환경노동위원회`
-- **유연 매칭** — 명칭·약칭·레거시 xcode로 생중계 URL을 보정. 저장된 구 URL도 식별
-- 회귀: `tests/test_committee_catalog.py`
-
-### v16.14.10 (2026-09-07)
-- **PROJECT_AUDIT 후속** — Windows 업데이트 helper가 부모를 강제 종료하지 않음, runtime checkpoint 세대 commit, 다중 인스턴스 archive 소유권, cross-volume EXE 교체, 비중계 안내, 위원회 정식명 동기화
-- 회귀: `tests/test_project_audit_20260907.py`
-
-### v16.14.9 (2026-08-16)
-- **업데이트 운영 보강** — 릴리스 개인키·내장 공개키 일치 검증, helper 결과 영속화/다음 시작 알림, 실행 중 수집과의 설치 경합 차단, backup 보존 수 제한, manifest 게시의 main ancestry·직렬화 검증
-- **문서·회귀** — 업데이트 채널 기본값과 첫 수동 전환 조건을 문서화하고 key/result/backup 회귀 테스트 보강
-
-### v16.14.8 (2026-06-30 ~ 2026-08-10)
-- **2026-08-11 기능 감사 전체 개선** — revision save, DB idempotency, 공통 resource budget/stream load, Windows 경로 정규화, URL·입력 상한, preview gap 복구·품질 metadata, 복구 후보 선택, 서명 업데이트·승인·rollback
-- **2026-08-10 수집 정합·export·CI** — Chrome 확장 AI 버튼/active 검사·multi-speaker, export sanitize·SRT/VTT 상대 타임코드, 푸시 전 pyright 훅, CI pyright fail-fast → pytest
-- **감사 후속 자동화/TDD 보강** — in-process smoke·pyright fallback, `_prepare_preview_raw`·salvage·reconnect handshake 테스트, capture Protocol, release verifier `pip install`/`--init-codegraph`
-- **재연결 중복 append 완화** — `_reconnect_preview_suppress_until_delta` handshake
-- **2026-07-22 감사 후속** — worker `finished` terminal 전달 수정, stop 중 finished/error 멱등 흡수, Observer 짧은 발화 정책 정렬, CLAUDE/GEMINI v16.14.8 동기화
-- **2026-07-29 기능 감사 후속** — 추출 시작 시 dirty/세션 교체 보호, soft_resync 긴 compact 유지, orphan segment 정리
-- **2026-07-29 확장 감사 후속** — 로그 INFO 기본·`safe_log_text`, runtime archive 연령 GC, 종료 중 액션 가드, hydrate 상한·토큰 전달, 검색 `상위 N건+` 표시, GitHub Actions CI, 릴리스 체크리스트
-- 회귀 기준: `pytest` 424 pass / 2 skipped, `pyright` 154 files·0 errors/0 warnings, source/창 생성/offline release verification 통과
-
-### v16.14.7 (2026-04-01 ~ 2026-06-25)
-- **감사 후속 안정화 (2026-06-25)** — preview coalescing 제거, overflow 우선순위 trim, stopping 시 preview 완전 drain, worker/control 큐 분리(`AppControlMessageQueue`), DB `DatabaseOperationResult`, extraction worker non-daemon, CSS selector 사전 검증, 복구 다이얼로그 우선순위 안내
-- Chrome 세션 자동 복구 — 연결 끊김을 감지해 같은 URL로 자동 재기동
-- 장시간 세션 지원 — 메모리 절감을 위한 runtime archive 구조 도입
-- Portable 모드 및 `%LOCALAPPDATA%` 기본 저장 경로 분리
-- 시작 시 저장소 preflight 검증 (쓰기 권한, SQLite WAL 등)
-- 생중계 목록 개선 — `생중계` / `종료·예정` 구분 표시, 다중 후보 자동 선택 제거
-- DB 세션 계보 배지 (`[최신]`, `[이전 저장본 n/N]`) 추가
-- DB degraded mode — FTS 사용 불가 시 literal 검색으로 자동 전환
-- URL 정책 일원화 (`assembly.webcast.go.kr` 계열만 허용)
-- 토큰 기반 테마 일원화 — 다크/라이트 전환 정확성 개선
-- 종료 진단 저장 (`logs/shutdown_diagnostic_*.json`)
-- 회귀 기준: `pytest -q` 279 pass / 1 skipped, `pyright` 0 errors
-
-### v16.14.6 (2026-04-01)
-- 비정상 종료 후 재시작 시 최신 백업·세션 복구 제안
-- 수동 줄넘김 정리를 백그라운드 처리로 전환
-- DOCX/HWPX: 엔트리 내부 개행을 줄바꿈(line break)으로 저장
-
-### v16.14.5 (2026-03-27)
-- 추출 중 URL·헤드리스·실시간 저장 옵션 잠금
-- 생중계 목록 자동 갱신 (30초 간격)
-- DB 히스토리·검색 결과 점진 로드 (`더 보기`)
-- 세션 dirty tracking — 미저장 변경 시 종료 프롬프트 표시
-
-### v16.14.4 (2026-03-25)
-- 검색 기준을 전체 자막으로 확장 (렌더 영역 제한 없음)
-- DB 검색 결과에서 세션 불러오기 및 해당 자막 위치로 즉시 이동
-- 병합 중복 제거 모드 선택 — `보수적(같은 초)` / `기존(30초 버킷)`
-
-### v16.14.3 (2026-03-23)
-- Worker 메시지 큐에 `run_id` 격리 도입 (stale 메시지 자동 폐기)
-- HWP 미설치 시 HWPX 자동 대체
-
-### v16.14.2 (2026-03-18)
-- 파이프라인 성능 최적화 — 1,500회 처리 기준 약 3.7배 속도 향상
-- 자막 렌더링 증분 반영 (tail patch)
-
-### v16.14.1 (2026-03-17)
-- `✨ 자동 줄넘김 정리` 옵션 추가 (기본 ON)
-
-### v16.14.0 (2026-03-16)
-- MainWindow를 파사드로 축소하고 capture / pipeline / view / persistence 모듈로 분리
-
-### v16.13.2 (2026-03-05)
-- 병합 중복 제거 기준 개선 (텍스트 + 30초 시간 버킷)
-- 종료 시 저장/DB 작업 완료 대기
-
-### v16.12 (2026-02-12)
-- MutationObserver + 폴링 하이브리드 수집 엔진 도입
-- 발언자 전환 즉시 감지 (자막 영역 클리어 감지)
-- `rfind` 기반 suffix 매칭으로 반복 문구 과잉 추출 방지
-
-### v16.11 (2026-01-29)
-- 글로벌 히스토리 + Suffix 매칭 알고리즘 도입 (DOM 루핑 면역)
-
-### v16.6 (2026-01-22)
-- 연결 상태 모니터링 (🟢/🔴/🟡)
-- 자동 재연결 (지수 백오프)
-- 자동 파일명 생성
-- SQLite DB 세션 히스토리 및 검색
-- 자막 병합 도구
+### v16.15.0 (2026-12-12)
+- **백그라운드 알림** — 트레이·최소화 상태에서도 알림 키워드를 트레이 풍선으로 표시(키워드별 30초 쿨다운), 적중 이력은 상태바 `🔔` 칩에서 확인·해당 자막으로 이동
+- **DB 검색 개선** — 일치 위치 중심 스니펫 + 전체 텍스트 툴팁, 계보별 최신 저장본만 검색, 위원회·기간·이전 저장본 조건 추가
+- **수집 종료 시 세션 자동 저장(기본 ON)** — 대화상자 없이 `sessions/`에 저장하고 DB에 기록(보기 메뉴에서 토글)
+- **CSV 내보내기** — 표 계산·분석 도구용 원자료 형식 추가(`utf-8-sig`, 수식 주입 방어)
+- 전체 이력은 [`CHANGELOG.md`](CHANGELOG.md)를 본다.
 
 ---
 

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Mapping
 
-from core.file_io import canonical_path_key
+from core.file_io import canonical_path_key, next_available_path
 from core.recovery_candidates import (
     discover_recovery_candidates,
     inspect_recovery_candidate,
@@ -159,6 +159,114 @@ class MainWindowPersistenceSessionSaveMixin(MainWindowHost):
             self._set_status("세션 저장 시작 거부 (종료 중)", "warning")
             self._show_toast("종료 중이라 세션 저장을 시작할 수 없습니다.", "warning")
             return False
+
+    def _read_auto_save_ledger(self) -> list[str]:
+            """자동 저장본 원장 읽기 (없거나 깨졌으면 빈 목록)."""
+            ledger_path = Path(Config.AUTO_SAVE_LEDGER_FILE)
+            try:
+                if not ledger_path.is_file():
+                    return []
+                import json as _json
+
+                data = _json.loads(ledger_path.read_text(encoding="utf-8"))
+            except Exception:
+                logger.debug("자동 저장 원장 읽기 실패", exc_info=True)
+                return []
+            if not isinstance(data, list):
+                return []
+            return [str(item) for item in data if str(item or "").strip()]
+
+    def _write_auto_save_ledger(self, paths: list[str]) -> None:
+            try:
+                utils.atomic_write_json(Config.AUTO_SAVE_LEDGER_FILE, list(paths))
+            except Exception:
+                logger.debug("자동 저장 원장 기록 실패", exc_info=True)
+
+    def _prune_old_auto_saved_sessions(self, new_path: str) -> None:
+            """보존 상한을 초과하는 오래된 자동 저장본 JSON을 삭제한다 (DB 행은 유지).
+
+            원장에 적힌 경로만 대상으로 하고, 저장소 폴더 밖은 절대 건드리지 않는다.
+            """
+            try:
+                keep = max(1, int(Config.AUTO_SAVED_SESSION_KEEP_COUNT or 30))
+            except Exception:
+                keep = 30
+            try:
+                session_dir = Path(Config.SESSION_DIR).resolve()
+            except Exception:
+                return
+
+            def _in_scope(path_str: str) -> bool:
+                try:
+                    return Path(path_str).resolve().parent == session_dir
+                except Exception:
+                    return False
+
+            ledger = [p for p in self._read_auto_save_ledger() if p != new_path]
+            in_scope = [p for p in ledger if _in_scope(p) and Path(p).is_file()]
+            overflow = in_scope[: max(0, len(in_scope) - (keep - 1))]
+            for old in overflow:
+                try:
+                    Path(old).unlink()
+                except Exception:
+                    logger.debug("자동 저장본 정리 실패: %s", old, exc_info=True)
+            self._write_auto_save_ledger(in_scope[len(overflow):] + [new_path])
+
+    def _maybe_auto_save_session_on_stop(self, for_app_exit: bool) -> None:
+        """수집 종료 시 세션 자동 저장 (E-4, 옵션·기본 ON).
+
+        종료 drain/finalize가 끝난 뒤 스냅샷을 잡아야 마지막 발언이 빠지지
+        않으므로 `_stop`의 `_reset_ui` 이후에 호출한다. 앱 종료 중에는
+        기존 dirty 프롬프트 흐름에 맡기고 호출하지 않는다.
+        """
+        if for_app_exit:
+            return
+        if not bool(getattr(self, "auto_save_session_on_stop", False)):
+            return
+        if bool(self.__dict__.get("_session_save_in_progress", False)):
+            self._show_toast(
+                "세션 저장이 진행 중이라 자동 저장을 건너뜁니다.", "warning"
+            )
+            return
+        try:
+            has_dirty = bool(self._has_dirty_session())
+        except Exception:
+            has_dirty = False
+        if not has_dirty:
+            return
+        try:
+            prepared_entries = self._build_persistent_entries_snapshot()
+            runtime_root, runtime_manifest = self._snapshot_runtime_stream_context()
+        except Exception:
+            logger.debug("자동 저장 스냅샷 준비 실패", exc_info=True)
+            return
+        if not prepared_entries and not runtime_manifest:
+            return
+        try:
+            base_name = self._generate_smart_filename("json")
+            target = Path(Config.SESSION_DIR) / base_name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            path = str(next_available_path(target))
+        except Exception:
+            logger.debug("자동 저장 경로 준비 실패", exc_info=True)
+            return
+        self._prune_old_auto_saved_sessions(path)
+        try:
+            summary = str(self._build_capture_summary_text() or "")
+        except Exception:
+            summary = ""
+        if summary:
+            self._auto_save_status_note = summary
+        else:
+            self._auto_save_status_note = ""
+        started = self._start_async_session_snapshot_save(
+            path,
+            prepared_entries,
+            runtime_root=runtime_root,
+            runtime_manifest=runtime_manifest,
+        )
+        if not started:
+            self._auto_save_status_note = ""
 
     def _write_session_snapshot(
             self,

@@ -513,7 +513,15 @@ class MainWindowUILayoutMixin(MainWindowHost):
             )
             self.db_status_label.hide()
 
+            self.alert_history_chip = QPushButton("🔔 0")
+            self.alert_history_chip.setObjectName("alertHistoryChip")
+            self.alert_history_chip.setToolTip("알림 적중 이력 보기")
+            self.alert_history_chip.setFlat(True)
+            self.alert_history_chip.setVisible(False)
+            self.alert_history_chip.clicked.connect(self._show_alert_history)
+
             status_layout.addWidget(self.status_label, 1)
+            status_layout.addWidget(self.alert_history_chip)
             status_layout.addWidget(self.connection_indicator)
             status_layout.addWidget(separator)
             status_layout.addWidget(self.realtime_status_label)

@@ -119,6 +119,7 @@ class MainWindowRuntimeLifecycleStopMixin(RuntimeLifecycleBase):
             self.worker = None
             self._retire_capture_run()
             self._reset_ui()
+            self._maybe_auto_save_session_on_stop(for_app_exit=for_app_exit)
             summary = self._build_capture_summary_text()
             self._set_status(
                 f"⏹ 중지됨 — {summary}" if summary else "⏹ 중지됨", "info"

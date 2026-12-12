@@ -58,6 +58,17 @@ class DatabaseSessionMixin(DatabaseMixinHost):
             "speaker_changed": bool(row["speaker_changed"]),
         }
 
+    def list_committee_names(self) -> List[str]:
+        """저장된 세션의 위원회명 목록 (검색 필터용, 가나다순)."""
+        with self.lock:
+            cursor = self._get_connection().cursor()
+            cursor.execute("""
+                SELECT DISTINCT committee_name FROM sessions
+                WHERE committee_name IS NOT NULL AND TRIM(committee_name) <> ''
+                ORDER BY committee_name
+            """)
+            return [str(row["committee_name"]) for row in cursor.fetchall()]
+
     def get_session_metadata(self, session_id: int) -> Optional[Dict[str, Any]]:
         safe_session_id = self._sanitize_positive_id(session_id)
         if safe_session_id is None:

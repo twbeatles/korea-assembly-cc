@@ -1,0 +1,78 @@
+# 사이트 계약 드리프트 정기 점검 (M-1)
+# 국회 의사중계 live_list 계약(xcode 집합·명칭)이 바뀌면 사용자 신고보다 먼저 감지한다.
+# 해외 러너에서 assembly.webcast.go.kr 접근이 차단되면 이 워크플로가 실패하는데,
+# 그 자체가 self-hosted runner 전환 신호다. 수동 실행으로 먼저 접근성을 확인한다.
+# drift와 live smoke는 별도 job이라 한쪽 실패가 다른 쪽 실행을 막지 않는다.
+name: Site drift check
+
+on:
+  schedule:
+    # 매주 월요일 00:00 UTC = 09:00 KST
+    - cron: "0 0 * * 1"
+  workflow_dispatch:
+
+jobs:
+  drift:
+    name: live-list drift report
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: utf-8
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Live-list drift report
+        run: |
+          python scripts/check_live_list_drift.py --fail-on-drift --fail-on-name-drift > drift-report.json
+          $code = $LASTEXITCODE
+          Get-Content drift-report.json
+          exit $code
+
+      - name: Upload drift report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: drift-report
+          path: drift-report.json
+
+  live-smoke:
+    name: live contract smoke
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: utf-8
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Live contract smoke (opt-in 실사이트 조회)
+        run: |
+          $env:RUN_LIVE_SMOKE = "1"
+          python -m pytest tests/test_live_contract_smoke.py -q --tb=line

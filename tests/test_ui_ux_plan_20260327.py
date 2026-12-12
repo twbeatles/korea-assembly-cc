@@ -141,6 +141,8 @@ def _build_session_window() -> tuple[Any, list[tuple[str, str]]]:
     def replace(
         new_subtitles: list[SubtitleEntry],
         keep_history_from_subtitles: bool | None = None,
+        *,
+        keep_alert_history: bool = False,
     ) -> None:
         win.subtitles = list(new_subtitles)
 
@@ -649,8 +651,11 @@ def test_restore_last_destructive_change_restores_entries_metadata_and_dirty():
     def replace(
         new_subtitles: list[SubtitleEntry],
         keep_history_from_subtitles: bool | None = None,
+        *,
+        keep_alert_history: bool = False,
     ) -> None:
         win.subtitles = list(new_subtitles)
+        win._undo_keep_alert_history = keep_alert_history
 
     win._replace_subtitles_and_refresh = replace
 
@@ -666,6 +671,8 @@ def test_restore_last_destructive_change_restores_entries_metadata_and_dirty():
 
     assert MainWindow._restore_last_destructive_change(win) is True
     assert [entry.text for entry in win.subtitles] == ["원래 자막"]
+    # undo 복원은 entry_id를 유지하므로 적중 이력을 보존해야 한다.
+    assert win._undo_keep_alert_history is True
     assert win._capture_source_url == "https://assembly.example/original"
     assert win._capture_source_committee == "행정안전위원회"
     assert win._capture_source_headless is True
@@ -955,14 +962,14 @@ def test_append_db_search_results_updates_loaded_state():
 
 
 def test_db_search_ui_requests_literal_syntax(monkeypatch):
-    import ui.main_window_impl.database_dialogs as database_dialogs_mod
-
     class _FakeDb:
         def __init__(self) -> None:
             self.syntax_values: list[str] = []
+            self.extra_kwargs: list[dict] = []
 
-        def search_subtitles(self, _query, *, limit, offset, syntax):
+        def search_subtitles(self, _query, *, limit, offset, syntax, **kwargs):
             self.syntax_values.append(syntax)
+            self.extra_kwargs.append(kwargs)
             return []
 
     fake_db = _FakeDb()
@@ -977,16 +984,33 @@ def test_db_search_ui_requests_literal_syntax(monkeypatch):
         or worker()
         or True
     )
+    # E-5: 단일 입력창 대신 폼 다이얼로그에서 (검색어, 필터)를 수집한다.
     monkeypatch.setattr(
-        database_dialogs_mod.QInputDialog,
-        "getText",
-        lambda *_args, **_kwargs: ("alpha beta", True),
+        MainWindow,
+        "_collect_db_search_filters",
+        lambda self: (
+            "alpha beta",
+            {
+                "committee_name": "",
+                "date_from": "",
+                "date_to": "",
+                "latest_only": True,
+            },
+        ),
     )
 
     MainWindow._show_db_search(win)
 
     assert run_calls == ["db_search"]
     assert fake_db.syntax_values == ["literal"]
+    assert fake_db.extra_kwargs == [
+        {
+            "latest_only": True,
+            "committee_name": None,
+            "date_from": None,
+            "date_to": None,
+        }
+    ]
 
 
 def test_db_search_empty_results_remains_no_results_flow(monkeypatch):

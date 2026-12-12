@@ -432,11 +432,17 @@ class MainWindowPipelineStreamMixin(PipelineStreamBase):
             self._trailing_suffix = ""
 
     def _replace_subtitles_and_refresh(
-        self, new_subtitles: list, keep_history_from_subtitles: bool | None = None
+        self,
+        new_subtitles: list,
+        keep_history_from_subtitles: bool | None = None,
+        *,
+        keep_alert_history: bool = False,
     ) -> None:
         pipeline_mod = _pipeline_public()
         if keep_history_from_subtitles is None:
             keep_history_from_subtitles = bool(new_subtitles)
+        if not keep_alert_history:
+            self._clear_alert_history()
 
         entries = new_subtitles if isinstance(new_subtitles, list) else list(new_subtitles)
         self.capture_state = create_empty_capture_state()

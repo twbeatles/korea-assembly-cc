@@ -336,6 +336,8 @@ class MainWindowRuntimeDriverMixin(RuntimeBase):
             self._replace_subtitles_and_refresh(
                 entries,
                 keep_history_from_subtitles=bool(entries),
+                # undo 복원은 entry_id를 그대로 살리므로 적중 이력을 유지한다.
+                keep_alert_history=True,
             )
             self._set_capture_source_metadata(
                 str(snapshot.get("capture_source_url", "") or ""),

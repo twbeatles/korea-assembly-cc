@@ -61,6 +61,12 @@ class MainWindowUITrayMixin(MainWindowHost):
 
             self.tray_icon.setContextMenu(tray_menu)
             self.tray_icon.activated.connect(self._tray_activated)
+            if not bool(self.__dict__.get("_tray_message_clicked_connected", False)):
+                try:
+                    self.tray_icon.messageClicked.connect(self._show_from_tray)
+                    self._tray_message_clicked_connected = True
+                except Exception:
+                    pass
             self.tray_icon.show()
 
 

@@ -68,7 +68,9 @@ class MainWindowPipelineStateMixin(PipelineStateBase):
             line = f"[정정 {entry.entry_id}] {text}\n"
         self._write_realtime_line(line)
         if not previous:
-            self._check_keyword_alert(text)
+            matched = self._check_keyword_alert(text)
+            if matched is not None:
+                self._record_alert_hit(entry.entry_id, matched, text)
         else:
             # Corrected text can introduce a keyword across the changed span.
             # Alert only for keywords absent from the prior committed version.
@@ -76,7 +78,9 @@ class MainWindowPipelineStateMixin(PipelineStateBase):
             introduced = [original for original, lowered in keywords
                           if lowered in text.lower() and lowered not in previous.lower()]
             if introduced:
-                self._check_keyword_alert(" ".join(introduced))
+                matched = self._check_keyword_alert(" ".join(introduced))
+                if matched is not None:
+                    self._record_alert_hit(entry.entry_id, matched, text)
 
     def _bind_subtitles_to_capture_state(self) -> None:
         state = self.__dict__.get("capture_state")

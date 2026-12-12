@@ -63,6 +63,11 @@ class MainWindowRuntimeStateMixin(RuntimeStateBase):
         self.confirm_escape_stop = self.settings.value(
             "confirm_escape_stop", True, type=bool
         )
+        self.auto_save_session_on_stop = self.settings.value(
+            "auto_save_session_on_stop",
+            Config.AUTO_SAVE_SESSION_ON_STOP_DEFAULT,
+            type=bool,
+        )
         self.check_updates_on_startup = self.settings.value(
             "check_updates_on_startup", True, type=bool
         )
@@ -386,3 +391,8 @@ class MainWindowRuntimeStateMixin(RuntimeStateBase):
             logger.error("데이터베이스 초기화 실패: %s", exc)
 
         self._sync_runtime_action_state()
+        self._db_committee_name_cache = None
+        try:
+            self._refresh_db_committee_cache()
+        except Exception:
+            logger.debug("위원회 캐시 초기 갱신 실패", exc_info=True)

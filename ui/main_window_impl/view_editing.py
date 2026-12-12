@@ -174,6 +174,7 @@ class MainWindowViewEditingMixin(ViewEditingBase):
                 return
 
             self._store_destructive_undo_snapshot()
+            # _replace_subtitles_and_refresh가 적중 이력도 함께 초기화한다.
             self._replace_subtitles_and_refresh([], keep_history_from_subtitles=False)
             self._mark_session_dirty()
             self._notify_destructive_undo_available()

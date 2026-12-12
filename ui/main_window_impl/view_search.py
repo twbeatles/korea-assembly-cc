@@ -3,10 +3,20 @@ from __future__ import annotations
 
 import re
 import threading
+import time
 from typing import TYPE_CHECKING, Any, cast
 
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QInputDialog
+from PySide6.QtWidgets import (
+    QApplication,
+    QDialog,
+    QHBoxLayout,
+    QInputDialog,
+    QListWidget,
+    QPushButton,
+    QSystemTrayIcon,
+    QVBoxLayout,
+)
 
 from core.config import Config
 from core.logging_utils import logger
@@ -463,12 +473,201 @@ class MainWindowViewSearchMixin(ViewSearchBase):
                 f"알림 키워드 {len(self.alert_keywords)}개 설정됨", "success"
             )
 
-    def _check_keyword_alert(self, text: str):
-        if not self.__dict__.get("_alert_keywords_cache"):
-            return
+    def _check_keyword_alert(self, text: str) -> str | None:
+        cache = self.__dict__.get("_alert_keywords_cache")
+        if not cache:
+            return None
 
         text_lower = text.lower()
-        for original, keyword_lower in self._alert_keywords_cache:
+        matched: str | None = None
+        for original, keyword_lower in cache:
             if keyword_lower and keyword_lower in text_lower:
-                self._show_toast(f"🔔 키워드 감지: {original}", "warning", 5000)
+                matched = original
                 break
+        if matched is None:
+            return None
+        self._show_toast(f"🔔 키워드 감지: {matched}", "warning", 5000)
+        self._notify_keyword_outside_window(matched)
+        return matched
+
+    def _notify_keyword_outside_window(self, keyword: str) -> None:
+        """창이 안 보일 때는 트레이 풍선, 비활성 창일 때는 작업 표시줄 알림."""
+        try:
+            hidden = (not self.isVisible()) or bool(self.isMinimized())
+        except Exception:
+            hidden = False
+        if hidden:
+            tray = self.__dict__.get("tray_icon")
+            if tray is None:
+                return
+            try:
+                if not QSystemTrayIcon.isSystemTrayAvailable():
+                    return
+            except Exception:
+                return
+            cooldown = float(getattr(Config, "ALERT_TRAY_COOLDOWN_SECONDS", 30.0) or 0)
+            now = time.monotonic()
+            last_shown = self.__dict__.get("_alert_tray_last_shown")
+            if not isinstance(last_shown, dict):
+                last_shown = {}
+                self._alert_tray_last_shown = last_shown
+            key = str(keyword).lower()
+            try:
+                last_at = float(last_shown.get(key, 0.0))
+            except Exception:
+                last_at = 0.0
+            if cooldown > 0 and (now - last_at) < cooldown:
+                return
+            last_shown[key] = now
+            try:
+                tray.showMessage(
+                    Config.APP_NAME,
+                    f"🔔 키워드 감지: {keyword}",
+                    QSystemTrayIcon.MessageIcon.Warning,
+                    5000,
+                )
+            except Exception:
+                logger.debug("트레이 알림 표시 실패", exc_info=True)
+            return
+        try:
+            if not bool(self.isActiveWindow()):
+                QApplication.alert(self)
+        except Exception:
+            logger.debug("작업 표시줄 알림 실패", exc_info=True)
+
+    def _record_alert_hit(self, entry_id: str, keyword: str, text: str) -> None:
+        """알림 적중 이력을 세션 메모리에 기록한다 (저장 계약에 포함하지 않음)."""
+        hits = self.__dict__.get("_alert_hits")
+        if not isinstance(hits, list):
+            hits = []
+            self._alert_hits = hits
+        try:
+            from datetime import datetime as _datetime
+
+            timestamp = _datetime.now().isoformat(timespec="seconds")
+        except Exception:
+            timestamp = ""
+        hits.append(
+            {"entry_id": str(entry_id or ""), "keyword": str(keyword or ""), "text": str(text or ""), "timestamp": timestamp}
+        )
+        max_hits = int(getattr(Config, "ALERT_HISTORY_MAX", 500) or 500)
+        if len(hits) > max_hits:
+            del hits[: len(hits) - max_hits]
+        self._update_alert_chip()
+
+    def _update_alert_chip(self) -> None:
+        chip = self.__dict__.get("alert_history_chip")
+        if chip is None:
+            return
+        try:
+            hits = self.__dict__.get("_alert_hits") or []
+            chip.setText(f"🔔 {len(hits)}")
+            chip.setVisible(bool(hits))
+        except Exception:
+            pass
+
+    def _clear_alert_history(self) -> None:
+        self._alert_hits = []
+        self.__dict__["_alert_tray_last_shown"] = {}
+        self._update_alert_chip()
+
+    def _show_alert_history(self) -> None:
+        """알림 적중 이력 다이얼로그 (선택 시 해당 자막으로 이동)."""
+        hits = list(self.__dict__.get("_alert_hits") or [])
+        if not hits:
+            self._show_toast("알림 적중 이력이 없습니다.", "info")
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle(f"🔔 알림 적중 이력 ({len(hits)}건)")
+        dialog.setMinimumSize(600, 400)
+        layout = QVBoxLayout(dialog)
+        list_widget = QListWidget()
+        for hit in hits:
+            ts = hit.get("timestamp", "")
+            keyword = hit.get("keyword", "")
+            text = str(hit.get("text", ""))[:80]
+            prefix = f"[{ts}] " if ts else ""
+            list_widget.addItem(f"{prefix}{keyword}: {text}")
+        layout.addWidget(list_widget)
+        button_layout = QHBoxLayout()
+        move_btn = QPushButton("해당 자막으로 이동")
+        clear_btn = QPushButton("이력 지우기")
+        close_btn = QPushButton("닫기")
+        button_layout.addWidget(move_btn)
+        button_layout.addWidget(clear_btn)
+        button_layout.addWidget(close_btn)
+        layout.addLayout(button_layout)
+
+        def move_selected() -> None:
+            idx = list_widget.currentRow()
+            if idx < 0 or idx >= len(hits):
+                return
+            dialog.accept()
+            self._move_to_alert_hit(hits[idx])
+
+        move_btn.clicked.connect(move_selected)
+        list_widget.itemDoubleClicked.connect(lambda _item: move_selected())
+        clear_btn.clicked.connect(
+            lambda: (self._clear_alert_history(), dialog.reject())
+        )
+        close_btn.clicked.connect(dialog.reject)
+        if list_widget.count() > 0:
+            list_widget.setCurrentRow(list_widget.count() - 1)
+        dialog.exec()
+
+    def _move_to_alert_hit(self, hit: dict) -> None:
+        entry_id = str(hit.get("entry_id", ""))
+        keyword = str(hit.get("keyword", ""))
+        entries = list(getattr(self, "subtitles", []) or [])
+        found_index = -1
+        for index, entry in enumerate(entries):
+            try:
+                if str(getattr(entry, "entry_id", "")) == entry_id:
+                    found_index = index
+                    break
+            except Exception:
+                continue
+        if found_index < 0:
+            # 장시간 수집으로 archive에 flush된 엔트리는 전체 세션 순회로 찾는다.
+            found_index = self._find_alert_hit_in_full_session(entry_id)
+        if found_index < 0:
+            self._fallback_to_inline_search(keyword)
+            return
+        try:
+            self._focus_loaded_session_result(found_index, keyword)
+        except Exception:
+            logger.debug("알림 이력 이동 실패", exc_info=True)
+            self._show_toast("해당 자막으로 이동하지 못했습니다.", "warning")
+
+    def _find_alert_hit_in_full_session(self, entry_id: str) -> int:
+        """archive 포함 전체 세션에서 entry_id의 전역 인덱스를 찾는다."""
+        if not entry_id:
+            return -1
+        try:
+            iterator = self._iter_full_session_entries()
+        except Exception:
+            logger.debug("전체 세션 순회 준비 실패", exc_info=True)
+            return -1
+        try:
+            for index, entry in enumerate(iterator):
+                try:
+                    if str(getattr(entry, "entry_id", "")) == entry_id:
+                        return index
+                except Exception:
+                    continue
+        except Exception:
+            logger.debug("전체 세션 순회 실패", exc_info=True)
+        return -1
+
+    def _fallback_to_inline_search(self, keyword: str) -> None:
+        """이동 실패 시 검색어를 인라인 검색에 채워 대체 동선을 제공한다."""
+        search_input = self.__dict__.get("search_input")
+        try:
+            if search_input is None or not keyword:
+                raise RuntimeError("inline search unavailable")
+            search_input.setText(keyword)
+            self._show_search()
+            self._trigger_search_now()
+        except Exception:
+            logger.debug("인라인 검색 대체 실패", exc_info=True)
+            self._show_toast("원본 엔트리를 찾을 수 없습니다.", "warning")

@@ -303,6 +303,18 @@ class Config:
     # 중지 시 브라우저 창 유지 기본값 (QSettings keep_browser_on_stop으로 덮어씀)
     KEEP_BROWSER_ON_STOP = False
 
+    # 알림 키워드 트레이 풍선 쿨다운(초): 같은 키워드 연속 적중 시 풍선 도배 방지
+    ALERT_TRAY_COOLDOWN_SECONDS = 30.0
+    # 알림 적중 이력 상한 (세션 메모리, 저장 계약에 포함하지 않음)
+    ALERT_HISTORY_MAX = 500
+    # 수집 종료 시 세션 자동 저장 기본값 (QSettings auto_save_session_on_stop으로 덮어씀)
+    AUTO_SAVE_SESSION_ON_STOP_DEFAULT = True
+    # 자동 저장본 보존 상한 (JSON 파일만 정리, DB 행은 유지)
+    AUTO_SAVED_SESSION_KEEP_COUNT = 30
+    AUTO_SAVE_LEDGER_FILE = str(Path(SESSION_DIR) / "auto_save_ledger.json")
+    # DB 검색 스니펫: 일치 위치 앞뒤로 보여 줄 글자 수
+    DB_SEARCH_SNIPPET_RADIUS = 40
+
     # 자막 병합 기준 (현재 운영 동작 유지: 5초/300자)
     ENTRY_MERGE_MAX_CHARS = 300
     ENTRY_MERGE_MAX_GAP = 5  # 초

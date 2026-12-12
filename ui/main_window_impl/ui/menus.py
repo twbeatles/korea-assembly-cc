@@ -44,6 +44,11 @@ class MainWindowUIMenuMixin(MainWindowHost):
             save_rtf.triggered.connect(self._save_rtf)
             file_menu.addAction(save_rtf)
 
+            save_csv = QAction("CSV 저장", self)
+            save_csv.setToolTip("표 계산·분석 도구로 바로 가져갈 수 있는 원자료 형식입니다")
+            save_csv.triggered.connect(self._save_csv)
+            file_menu.addAction(save_csv)
+
             file_menu.addSeparator()
 
             save_session = QAction("세션 저장", self)
@@ -175,6 +180,21 @@ class MainWindowUIMenuMixin(MainWindowHost):
                 self._toggle_confirm_escape_stop
             )
             view_menu.addAction(self.confirm_escape_stop_action)
+
+            self.auto_save_session_on_stop_action = QAction(
+                "수집 종료 시 세션 자동 저장", self
+            )
+            self.auto_save_session_on_stop_action.setCheckable(True)
+            self.auto_save_session_on_stop_action.setChecked(
+                bool(getattr(self, "auto_save_session_on_stop", True))
+            )
+            self.auto_save_session_on_stop_action.setToolTip(
+                "수집이 끝나면 대화상자 없이 sessions 폴더에 세션을 저장하고 DB에 기록합니다."
+            )
+            self.auto_save_session_on_stop_action.triggered.connect(
+                self._toggle_auto_save_session_on_stop
+            )
+            view_menu.addAction(self.auto_save_session_on_stop_action)
 
             self.check_updates_on_startup_action = QAction(
                 "프로그램 시작 시 업데이트 확인", self

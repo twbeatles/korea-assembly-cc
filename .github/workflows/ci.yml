@@ -49,6 +49,18 @@ jobs:
         # 로컬 pre-push 훅(scripts/check_before_push.py)과 동일 진입점.
         run: python scripts/check_before_push.py --pyright-only
 
+      - name: Pipeline timing gate (M-2)
+        # 합성 시계 기반 의미론 게이트(첫 commit 2.2초 이내·reset 경계 보존).
+        # 벽시계 노이즈가 있으면 합성 항목만 게이트로 쓰고 실측은 기록만 한다.
+        run: python scripts/measure_pipeline_timing.py --check --output timing.json
+
+      - name: Upload timing report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pipeline-timing
+          path: timing.json
+
       - name: Audit remediation fixture gates
         # 대용량 budget, Ed25519 manifest, 업데이트 rollback 계약을 명시적으로 고정한다.
         run: >-

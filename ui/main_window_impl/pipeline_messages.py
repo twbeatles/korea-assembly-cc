@@ -459,13 +459,28 @@ class MainWindowPipelineMessagesMixin(PipelineMessagesBase):
                         )
                 if save_is_current:
                     self._clear_recovery_state()
+                # 세션 저장으로 위원회 집합이 바뀌었을 수 있어 캐시를 갱신한다.
+                try:
+                    self._refresh_db_committee_cache()
+                except Exception:
+                    logger.debug("위원회 캐시 갱신 실패", exc_info=True)
+                auto_note = self.__dict__.get("_auto_save_status_note")
+                self._auto_save_status_note = ""
+                auto_suffix = (
+                    f" · {auto_note}"
+                    if save_is_current and str(auto_note or "").strip()
+                    else ""
+                )
                 if db_saved:
                     self._set_status(
-                        f"세션 저장 완료 ({saved_count}개, DB 저장 포함)", "success"
+                        f"세션 저장 완료 ({saved_count}개, DB 저장 포함){auto_suffix}",
+                        "success",
                     )
                     self._show_toast("세션 저장 완료! (JSON + DB)", "success")
                 else:
-                    self._set_status(f"세션 저장 완료 ({saved_count}개)", "success")
+                    self._set_status(
+                        f"세션 저장 완료 ({saved_count}개){auto_suffix}", "success"
+                    )
                     if db_error:
                         self._show_toast("세션 저장 완료 (DB 저장은 실패)", "warning", 3500)
                         logger.warning("세션 저장: DB 저장 실패 - %s", db_error)
@@ -489,6 +504,7 @@ class MainWindowPipelineMessagesMixin(PipelineMessagesBase):
 
             elif msg_type == "session_save_failed":
                 self._session_save_in_progress = False
+                self._auto_save_status_note = ""
                 self._clear_pending_deferred_action()
                 self._update_operation_in_progress = False
                 err = data.get("error") if isinstance(data, dict) else str(data)

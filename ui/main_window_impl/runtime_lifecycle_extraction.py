@@ -183,6 +183,8 @@ class MainWindowRuntimeLifecycleExtractionMixin(RuntimeLifecycleBase):
             self._runtime_search_truncated = False
             self._search_focus_entry_index = None
             self._pending_search_focus_query = ""
+            # 새 run은 capture_state를 직접 교체하므로 여기서 초기화한다.
+            self._clear_alert_history()
             self._update_count_label()
 
             self.last_subtitle = ""

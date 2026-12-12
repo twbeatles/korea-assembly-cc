@@ -7,14 +7,17 @@ from core.resource_budget import ResourceBudget, ResourceBudgetLimits
 from ui.main_window_common import (
     Any,
     Config,
+    QCheckBox,
+    QComboBox,
     QDialog,
     QHBoxLayout,
-    QInputDialog,
     QLabel,
+    QLineEdit,
     QListWidget,
     QMessageBox,
     QPushButton,
     QVBoxLayout,
+    datetime,
 )
 from ui.main_window_types import MainWindowHost
 
@@ -22,11 +25,26 @@ from ui.main_window_types import MainWindowHost
 class MainWindowDatabaseDialogsSearchMixin(MainWindowHost):
     """자막 검색 다이얼로그 (SRP: 검색 목록/표시)."""
 
-    def _format_db_search_item(self, row: dict[str, Any]) -> str:
+    def _build_db_search_snippet(self, text: str, query: str) -> str:
+            body = str(text or "")
+            needle = str(query or "").strip()
+            radius = int(getattr(Config, "DB_SEARCH_SNIPPET_RADIUS", 40) or 40)
+            if not needle:
+                return body[:100]
+            found_at = body.casefold().find(needle.casefold())
+            if found_at < 0:
+                return body[:100]
+            start = max(0, found_at - radius)
+            end = min(len(body), found_at + len(needle) + radius)
+            prefix = "…" if start > 0 else ""
+            suffix = "…" if end < len(body) else ""
+            return f"{prefix}{body[start:end]}{suffix}"
+
+    def _format_db_search_item(self, row: dict[str, Any], query: str = "") -> str:
             created = row.get("created_at", "")[:10] if row.get("created_at") else ""
             committee = row.get("committee_name") or ""
-            text = row.get("text", "")[:100]
-            return f"[{created}] {committee}: {text}"
+            snippet = self._build_db_search_snippet(str(row.get("text", "")), query)
+            return f"[{created}] {committee}: {snippet}"
 
     def _update_db_search_loaded_label(self) -> None:
             state = self.__dict__.get("_db_search_dialog_state") or {}
@@ -43,14 +61,24 @@ class MainWindowDatabaseDialogsSearchMixin(MainWindowHost):
             if not isinstance(current_results, list) or list_widget is None:
                 return
 
-            rendered_items = [self._format_db_search_item(row) for row in results]
+            dialog_query = str(state.get("query", ""))
+            rendered_items = [
+                self._format_db_search_item(row, dialog_query) for row in results
+            ]
+            full_texts = [str(row.get("text", "")) for row in results]
             current_results.extend(results)
             set_updates_enabled = getattr(list_widget, "setUpdatesEnabled", None)
             if callable(set_updates_enabled):
                 set_updates_enabled(False)
             try:
-                for item_text in rendered_items:
+                for item_text, full_text in zip(rendered_items, full_texts):
                     list_widget.addItem(item_text)
+                    try:
+                        row_item = list_widget.item(list_widget.count() - 1)
+                        if row_item is not None:
+                            row_item.setToolTip(full_text)
+                    except Exception:
+                        pass
             finally:
                 if callable(set_updates_enabled):
                     set_updates_enabled(True)
@@ -66,33 +94,221 @@ class MainWindowDatabaseDialogsSearchMixin(MainWindowHost):
                 more_btn.setEnabled(bool(state["has_more"]))
             self._update_db_search_loaded_label()
 
+    @staticmethod
+    def _is_valid_search_date(value: str) -> bool:
+            try:
+                datetime.strptime(value, "%Y-%m-%d")
+            except Exception:
+                return False
+            return True
+
+    def _format_search_filter_summary(self, filters: dict[str, Any]) -> str:
+            parts: list[str] = []
+            committee = str(filters.get("committee_name", "") or "")
+            if committee:
+                parts.append(committee)
+            date_from = str(filters.get("date_from", "") or "")
+            date_to = str(filters.get("date_to", "") or "")
+            if date_from or date_to:
+                parts.append(f"{date_from or '…'}~{date_to or '…'}")
+            if not bool(filters.get("latest_only", True)):
+                parts.append("이전 저장본 포함")
+            return " · ".join(parts)
+
+    def _refresh_db_committee_cache(self) -> None:
+            """위원회 목록 캐시를 백그라운드로 갱신한다 (UI 스레드 블로킹 없음)."""
+            db = self.db
+            if db is None or not bool(self.__dict__.get("db_available", False)):
+                return
+            try:
+                if bool(self._is_background_shutdown_active()):
+                    return
+            except Exception:
+                pass
+            if "db_committee_list" in (self.__dict__.get("_db_tasks_inflight") or set()):
+                return
+            self._run_db_task(
+                "db_committee_list",
+                worker=lambda: list(db.list_committee_names() or []),
+                context={},
+            )
+
+    def _populate_db_search_committee_combo(self, names: list[str]) -> None:
+            """열려 있는 검색 폼의 위원회 콤보를 캐시 값으로 채운다."""
+            state = self.__dict__.get("_db_search_form_state") or {}
+            combo = state.get("combo")
+            if combo is None:
+                return
+            try:
+                current = combo.currentData()
+            except Exception:
+                current = ""
+            try:
+                combo.blockSignals(True)
+                combo.clear()
+                combo.addItem("전체 위원회", "")
+                for name in names:
+                    combo.addItem(str(name), str(name))
+                if current:
+                    index = combo.findData(current)
+                    if index >= 0:
+                        combo.setCurrentIndex(index)
+            except Exception:
+                pass
+            finally:
+                try:
+                    combo.blockSignals(False)
+                except Exception:
+                    pass
+
+    def _collect_db_search_filters(self) -> tuple[str, dict[str, Any]] | None:
+            """검색 폼 다이얼로그를 띄워 (검색어, 필터)를 돌려준다. 취소 시 None."""
+            cached = self.__dict__.get("_db_committee_name_cache")
+            committees = list(cached) if isinstance(cached, list) else []
+            if not isinstance(cached, list):
+                # 첫 진입이면 캐시를 비동기로 채운다. 콤보는 결과가 오면 갱신된다.
+                self._refresh_db_committee_cache()
+
+            dialog = QDialog(self)
+            dialog.setWindowTitle("자막 검색")
+            dialog.setMinimumWidth(420)
+            layout = QVBoxLayout(dialog)
+
+            layout.addWidget(QLabel("검색어:"))
+            query_edit = QLineEdit()
+            query_edit.setPlaceholderText("검색어 (필수)")
+            layout.addWidget(query_edit)
+
+            layout.addWidget(QLabel("위원회:"))
+            committee_combo = QComboBox()
+            committee_combo.addItem("전체 위원회", "")
+            for name in committees:
+                committee_combo.addItem(str(name), str(name))
+            layout.addWidget(committee_combo)
+
+            layout.addWidget(QLabel("기간 (YYYY-MM-DD, 선택):"))
+            date_row = QHBoxLayout()
+            date_from_edit = QLineEdit()
+            date_from_edit.setPlaceholderText("시작일")
+            date_to_edit = QLineEdit()
+            date_to_edit.setPlaceholderText("종료일")
+            date_row.addWidget(date_from_edit)
+            date_row.addWidget(QLabel("~"))
+            date_row.addWidget(date_to_edit)
+            layout.addLayout(date_row)
+
+            include_previous_check = QCheckBox("이전 저장본 포함")
+            include_previous_check.setToolTip(
+                "끄면(기본) 계보별 최신 저장본만 검색하고, 켜면 이전 저장본까지 검색합니다."
+            )
+            layout.addWidget(include_previous_check)
+
+            button_row = QHBoxLayout()
+            search_btn = QPushButton("검색")
+            search_btn.setDefault(True)
+            cancel_btn = QPushButton("취소")
+            button_row.addWidget(search_btn)
+            button_row.addWidget(cancel_btn)
+            layout.addLayout(button_row)
+
+            search_btn.clicked.connect(dialog.accept)
+            cancel_btn.clicked.connect(dialog.reject)
+            query_edit.returnPressed.connect(dialog.accept)
+
+            # 비동기 위원회 목록이 도착하면 콤보를 채운다.
+            self._db_search_form_state = {"combo": committee_combo}
+
+            def clear_form_state(*_args: object) -> None:
+                if self.__dict__.get("_db_search_form_state", {}).get("combo") is committee_combo:
+                    self._db_search_form_state = None
+
+            try:
+                dialog.finished.connect(clear_form_state)
+            except Exception:
+                pass
+            try:
+                accepted = dialog.exec() == QDialog.DialogCode.Accepted
+            finally:
+                clear_form_state()
+            if not accepted:
+                return None
+            query = query_edit.text().strip()
+            if not query:
+                return None
+            committee = committee_combo.currentData() or ""
+            date_from = date_from_edit.text().strip()
+            date_to = date_to_edit.text().strip()
+            for label, value in (("시작일", date_from), ("종료일", date_to)):
+                if value and not self._is_valid_search_date(value):
+                    self._show_toast(
+                        f"{label} 형식이 올바르지 않습니다 (YYYY-MM-DD).", "warning"
+                    )
+                    return None
+            return query, {
+                "committee_name": str(committee),
+                "date_from": date_from,
+                "date_to": date_to,
+                "latest_only": not include_previous_check.isChecked(),
+            }
+
     def _show_db_search(self):
-            """자막 통합 검색 다이얼로그"""
+            """자막 통합 검색 다이얼로그 (검색어 + 위원회/기간/이전본 조건)"""
             db = self.db
             if db is None or not bool(self.__dict__.get("db_available", False)):
                 QMessageBox.warning(self, "알림", self._get_db_degraded_message())
                 return
-
-            query, ok = QInputDialog.getText(self, "자막 검색", "검색어:")
-            query = query.strip() if ok and query else ""
-            if not query:
+            collected = self._collect_db_search_filters()
+            if collected is None:
                 return
+            query, filters = collected
+            self._execute_db_search(
+                query,
+                committee_name=str(filters.get("committee_name") or "") or None,
+                date_from=str(filters.get("date_from") or "") or None,
+                date_to=str(filters.get("date_to") or "") or None,
+                latest_only=bool(filters.get("latest_only", True)),
+            )
 
+    def _execute_db_search(
+            self,
+            query: str,
+            *,
+            committee_name: str | None = None,
+            date_from: str | None = None,
+            date_to: str | None = None,
+            latest_only: bool = True,
+        ) -> None:
+            """조건부 DB 검색 실행 (E-5)."""
+            db = self.db
+            if db is None or not bool(self.__dict__.get("db_available", False)):
+                QMessageBox.warning(self, "알림", self._get_db_degraded_message())
+                return
             request_token = int(self.__dict__.get("_db_search_request_token", 0)) + 1
             self._db_search_request_token = request_token
+            filters = {
+                "committee_name": committee_name or "",
+                "date_from": date_from or "",
+                "date_to": date_to or "",
+                "latest_only": bool(latest_only),
+            }
             self._run_db_task(
                 "db_search",
-                worker=lambda q=query: db.search_subtitles(
+                worker=lambda q=query, f=dict(filters): db.search_subtitles(
                     q,
                     limit=Config.DB_SEARCH_PAGE_SIZE,
                     offset=0,
                     syntax="literal",
+                    latest_only=f["latest_only"],
+                    committee_name=f["committee_name"] or None,
+                    date_from=f["date_from"] or None,
+                    date_to=f["date_to"] or None,
                 ),
                 context={
                     "query": query,
                     "offset": 0,
                     "limit": Config.DB_SEARCH_PAGE_SIZE,
                     "request_token": request_token,
+                    "filters": filters,
                 },
                 loading_text=f"DB 자막 검색 중... ({query[:15]})",
             )
@@ -103,15 +319,24 @@ class MainWindowDatabaseDialogsSearchMixin(MainWindowHost):
             results: list[dict],
             page_size: int = Config.DB_SEARCH_PAGE_SIZE,
             request_token: int | None = None,
+            filters: dict[str, Any] | None = None,
         ) -> None:
             dialog = QDialog(self)
-            dialog.setWindowTitle(f"🔍 검색 결과 - '{query}'")
+            active_filters = dict(filters or {})
+            summary = self._format_search_filter_summary(active_filters)
+            title = f"🔍 검색 결과 - '{query}'"
+            if summary:
+                title += f" ({summary})"
+            dialog.setWindowTitle(title)
             dialog.setMinimumSize(700, 500)
 
             layout = QVBoxLayout(dialog)
 
             loaded_label = QLabel("")
             layout.addWidget(loaded_label)
+            if summary:
+                filter_label = QLabel(f"조건: {summary}")
+                layout.addWidget(filter_label)
 
             list_widget = QListWidget()
             layout.addWidget(list_widget)
@@ -176,13 +401,18 @@ class MainWindowDatabaseDialogsSearchMixin(MainWindowHost):
                 offset = int(state.get("offset", len(state.get("results", []))) or 0)
                 request_token = int(state.get("request_token", 0)) + 1
                 state["request_token"] = request_token
+                more_filters = dict(state.get("filters", {}) or {})
                 started = self._run_db_task(
                     "db_search_more",
-                    worker=lambda q=query, off=offset: db.search_subtitles(
+                    worker=lambda q=query, off=offset, f=more_filters: db.search_subtitles(
                         q,
                         limit=page_size,
                         offset=off,
                         syntax="literal",
+                        latest_only=f.get("latest_only", True),
+                        committee_name=f.get("committee_name") or None,
+                        date_from=f.get("date_from") or None,
+                        date_to=f.get("date_to") or None,
                     ),
                     context={
                         "query": query,
@@ -207,6 +437,7 @@ class MainWindowDatabaseDialogsSearchMixin(MainWindowHost):
             self._db_search_dialog_state = {
                 "dialog": dialog,
                 "query": query,
+                "filters": active_filters,
                 "results": results,
                 "list_widget": list_widget,
                 "status_label": status_label,
@@ -226,7 +457,13 @@ class MainWindowDatabaseDialogsSearchMixin(MainWindowHost):
                 ),
             }
             for row in results:
-                list_widget.addItem(self._format_db_search_item(row))
+                list_widget.addItem(self._format_db_search_item(row, query))
+                try:
+                    row_item = list_widget.item(list_widget.count() - 1)
+                    if row_item is not None:
+                        row_item.setToolTip(str(row.get("text", "")))
+                except Exception:
+                    pass
             self._update_db_search_loaded_label()
             more_btn.setEnabled(len(results) >= page_size)
             if list_widget.count() > 0:
