@@ -136,20 +136,38 @@ def is_meaningful_subtitle_text(text: str) -> bool:
     return False
 
 def slice_from_compact_index(text: str, compact_index: int) -> str:
-    """compact 인덱스(공백 제거 기준) 위치부터 원문 슬라이스를 반환"""
+    """compact 인덱스(공백 제거 기준) 위치부터 원문 슬라이스를 반환
+
+    증분 추출의 compact_index는 보통 문자열 끝 근처(suffix 매칭 직후)이므로
+    앞쪽 인덱스는 기존처럼 앞에서 세고, 뒤쪽 인덱스는 공백 아닌 글자 총수를
+    C 속도 정규식으로 구한 뒤 끝에서 짧게 센다. 의미론은 기존 루프와 같다
+    (정규식 `\\s`와 `str.isspace()`의 판정이 전 코드포인트에서 동일).
+    """
     if not text:
         return ""
     if compact_index <= 0:
         return text
 
     text = Config.RE_ZERO_WIDTH.sub('', text)
-    count = 0
-    for i, ch in enumerate(text):
-        if ch.isspace():
-            continue
-        if count >= compact_index:
-            return text[i:]
-        count += 1
+    if compact_index * 2 <= len(text):  # 앞쪽: 기존 루프 그대로
+        count = 0
+        for i, ch in enumerate(text):
+            if ch.isspace():
+                continue
+            if count >= compact_index:
+                return text[i:]
+            count += 1
+        return ""
+    # 뒤쪽: 공백 아닌 글자 총수는 C 속도 정규식으로, 나머지는 끝에서 짧게 센다
+    tail = len(Config.RE_MULTI_SPACE.sub('', text)) - compact_index
+    if tail <= 0:
+        return ""
+    seen = 0
+    for i in range(len(text) - 1, -1, -1):
+        if not text[i].isspace():
+            seen += 1
+            if seen == tail:
+                return text[i:]
     return ""
 
 def find_compact_suffix_prefix_overlap(

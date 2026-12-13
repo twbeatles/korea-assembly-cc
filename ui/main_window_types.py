@@ -29,6 +29,10 @@ from core.timestamp_blocks import DisplayLayout
 from ui.main_window_common import SearchMatch, WorkerQueueMessage
 from ui.widgets import CollapsibleGroupBox, ToastWidget
 
+__all__ = [
+    "MainWindowHost",
+]
+
 if TYPE_CHECKING:
     from PySide6.QtWidgets import QMainWindow
     from ui.main_window_common import DatabaseProtocol

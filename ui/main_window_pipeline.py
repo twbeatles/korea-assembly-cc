@@ -15,6 +15,12 @@ from ui.main_window_impl.pipeline_state import MainWindowPipelineStateMixin
 from ui.main_window_impl.pipeline_stream import MainWindowPipelineStreamMixin
 from ui.main_window_types import MainWindowHost
 
+__all__ = [
+    "MainWindowPipelineMixin",
+    "QMessageBox",
+    "rebuild_confirmed_history",
+]
+
 
 class MainWindowPipelineMixin(
     MainWindowPipelineStateMixin,

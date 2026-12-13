@@ -75,6 +75,7 @@ def apply_preview(
         state.confirmed_compact,
         build_recent_compact_history(state.entries),
         settings,
+        _histories_are_compact=True,
     )
 
     if not extraction.matched and state.confirmed_compact:
@@ -97,6 +98,7 @@ def apply_preview(
             state.confirmed_compact,
             build_recent_compact_history(state.entries),
             settings,
+            _histories_are_compact=True,
         )
 
     if extraction.duplicate or not extraction.text:
@@ -145,10 +147,18 @@ def commit_live_row(
         settings,
     ) or _normalize_runtime_text(row_text, settings)
     preview_changed = state.preview_text != normalized_preview
-    baseline_compact = (
-        meta.baseline_compact if meta and meta.baseline_compact is not None else state.confirmed_compact
-    ) or ""
-    recent_baseline = utils.compact_subtitle_text(baseline_compact)[-RECENT_HISTORY_COMPACT_LENGTH:]
+    # baseline은 `confirmed_compact` 계열이라 이미 압축되어 있다
+    # (`entry.compact_text` 조인). 한 번만 압축하고 슬라이스로 recent를
+    # 만들며, 래퍼의 재압축은 `_histories_are_compact`로 건너뛴다.
+    baseline_compact = utils.compact_subtitle_text(
+        (
+            meta.baseline_compact
+            if meta and meta.baseline_compact is not None
+            else state.confirmed_compact
+        )
+        or ""
+    )
+    recent_baseline = baseline_compact[-RECENT_HISTORY_COMPACT_LENGTH:]
 
     state.preview_text = normalized_preview
     state.last_observed_raw = normalized_preview
@@ -158,6 +168,7 @@ def commit_live_row(
         baseline_compact,
         recent_baseline,
         settings,
+        _histories_are_compact=True,
     )
     candidate_text = _sanitize_committed_text(extraction.text, settings)
     if not candidate_text:

@@ -9,6 +9,11 @@ from ui.main_window_impl.view_render import MainWindowViewRenderMixin
 from ui.main_window_impl.view_search import MainWindowViewSearchMixin
 from ui.main_window_types import MainWindowHost
 
+__all__ = [
+    "MainWindowViewMixin",
+    "QMessageBox",
+]
+
 
 class MainWindowViewMixin(
     MainWindowViewRenderMixin,

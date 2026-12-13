@@ -63,9 +63,12 @@ def test_fast_rust_extensions_are_collected_with_skip_warning() -> None:
     for name in (
         "fa_core_text_utils_get_word_diff.pyd",
         "fa_core_text_utils_flatten_subtitle_text.pyd",
-        "fa_core_subtitle_pipeline_impl_incremental_extract_incremental_text_from_history.pyd",
     ):
         assert name in SPEC, name
+    # 철회 포트(extract_incremental)는 번들에 넣지 않는다. R-1 재포트 시 복구.
+    exts_block = SPEC[SPEC.index("_FAST_RUST_EXTS = [") : SPEC.index("]", SPEC.index("_FAST_RUST_EXTS = ["))]
+    assert "extract_incremental_text_from_history.pyd" not in exts_block
+    assert "R-1" in exts_block
     # 목적 경로는 스왑 블록의 '../.fast/lib' 계산과 일치해야 한다.
     assert "('.fast/lib/' + _ext, _ext_path, 'BINARY')" in SPEC
     # .pyd 부재 시 조용한 저속 빌드 방지를 위해 빌드 로그에 경고를 남긴다.
@@ -87,13 +90,10 @@ def test_rust_port_binaries_match_hash_manifest() -> None:
             continue
         digest, name = line.split(None, 1)
         expected[name.strip()] = digest.strip().lower()
+    # 철회된 extract 포트는 R-1 재포트용 보관 파일이라 manifest 대상이 아니다.
     assert set(expected) == {
         "fa_core_text_utils_get_word_diff.pyd",
         "fa_core_text_utils_flatten_subtitle_text.pyd",
-        (
-            "fa_core_subtitle_pipeline_impl_incremental_"
-            "extract_incremental_text_from_history.pyd"
-        ),
     }
     for name, digest in expected.items():
         path = manifest_path.parent / name

@@ -5,7 +5,7 @@
 ## 1. 프로젝트 개요
 
 - **목표**: 국회 의사중계 웹사이트에서 AI 자막을 실시간으로 추출하고 저장
-- **버전**: v16.15.1
+- **버전**: v16.15.2
 - **핵심 가치**:
   - **실시간 스트리밍 자막** (stable row 즉시, 일반 자막 fallback 은 안정 관측 400ms·최대 2초 안 commit)
   - 안정적인 멀티스레딩 아키텍처
@@ -259,9 +259,18 @@ korea-assembly-cc/
 | `_show_db_history()` | **세션 히스토리 조회 (#26)** |
 | `_show_db_search()` | **자막 통합 검색 (#26)** |
 
-## 6. 최신 변경 요약 (v16.15.1 기준)
+## 6. 최신 변경 요약 (v16.15.2 기준)
 
-**버전**: v16.15.1
+**버전**: v16.15.2
+
+### 핸드오프 잔여 정리 (v16.15.2, 2026-12-13, REMAINING_WORK_HANDOFF B-1·P-1~P-3·A-1~A-3)
+- **B-1** 자동 저장 원장 경로가 `SESSION_DIR` 호출 시점 계산으로 저장소 재지정을 따라감(회귀: `tests/test_auto_save_ledger_path.py`)
+- **P-2** `slice_from_compact_index` 끝에서 세는 하이브리드(동등성 1만 건 고정, R3 약 1.9배)
+- **P-1** 행 확정마다 50KB 중복 압축 해소(내부 함수 분리, 50KB 호출 3회→1회, 구 구현 대비 102,114건 차등 불일치 0건, ISSUE-S01 해소)
+- **P-3** 철회 포트 잔재 정리(spec 번들·manifest·주 차등에서 제외, 보관 `.pyd` 직접 import 비교로 착시 해소)
+- **A-1** `ui/` 파사드 `__all__` 확립 + 계약 테스트, **A-2** x64 단가 보고 CI 편입, **A-3** 렌더 측정 스크립트(기준: full 약 30ms·tail patch 약 0.1ms)
+- **회귀**: 신규 테스트 8건 포함 전체 pytest 853 passed + pyright 0 errors
+- 이전 버전 메모는 [`CHANGELOG.md`](CHANGELOG.md)를 본다. 버전 변경 시 수정 파일은 `README.md` 첫 줄 + `CHANGELOG.md` + `AGENTS.md`(§6) 3개다.
 
 ### 감사 후속 수정 (v16.15.1, 2026-12-13, PROJECT_AUDIT 8건)
 - **ISSUE-001·004** 알림 이력 archive 이동·인라인 대체, 교체·병합·hydrate·리플로우 초기화 일원화(undo 제외)

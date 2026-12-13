@@ -1,22 +1,26 @@
 # -*- coding: utf-8 -*-
 """Rust 네이티브 포트 ↔ Python 원본 차등 회귀 (PROJECT_AUDIT.md ISSUE-002).
 
-세 스왑 함수(`get_word_diff`, `flatten_subtitle_text`,
-`extract_incremental_text_from_history`)에 같은 입력을 두 구현으로 실행해
-바이트 동일 출력을 요구한다. 자식 프로세스 2회 실행이므로
+두 활성 스왑 함수(`get_word_diff`, `flatten_subtitle_text`)에 같은 입력을
+두 구현으로 실행해 바이트 동일 출력을 요구한다. 자식 프로세스 2회 실행이므로
 `requires_subprocess` 마커를 사용한다(미지원 환경 자동 skip).
 Rust 확장을 로드할 수 없는 환경(예: ARM64의 x64 전용 `.pyd`)에서는
 비교 자체가 성립하지 않으므로 skip한다. 폴백 정상성은 parity 테스트가 커버한다.
+철회된 `extract_incremental_text_from_history` 포트는
+`test_withdrawn_extract_port_matches_python_when_loadable`에서 `.pyd` 직접
+import로만 비교한다(R-1 재포트 전까지 `strict xfail`, 보관 파일 유지).
 """
 
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import random
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -97,26 +101,29 @@ def _build_cases() -> list[dict[str, object]]:
             cut = rng.randint(0, len(last))
             new = last[cut:] + rng.choice(_SPACES) + tail
         cases.append({"kind": "get_word_diff", "args": [last, new]})
+    # NOTE: 철회 포트의 extract 케이스는 여기에 넣지 않는다. 스왑 블록이
+    # 없으므로 드라이버 비교는 Python 대 Python이 되어 Rust를 검증하지
+    # 않으면서 통과하는 착시가 생긴다. 철회 포트 비교는 아래
+    # `test_withdrawn_extract_port_matches_python_when_loadable`이
+    # 보관 `.pyd` 직접 import로만 수행한다.
+    return cases
+
+
+def _build_withdrawn_extract_cases() -> (
+    list[tuple[str, str, dict[str, Any] | None]]
+):
+    rng = random.Random(20261205)
+    cases: list[tuple[str, str, dict[str, Any] | None]] = []
     histories: list[str] = ["", "국회본회의", "국회 본회의 속개합니다"]
     for raw in _EDGE_TEXTS[:12]:
-        cases.append(
-            {
-                "kind": "extract_incremental_text_from_history",
-                "args": [raw, rng.choice(histories), None],
-            }
-        )
+        cases.append((raw, rng.choice(histories), None))
     for _ in range(120):
         history = _corpus_text(rng)
         raw = history + rng.choice(_SPACES) + _corpus_text(rng)
         settings = (
             {"auto_clean_newlines": True} if rng.random() < 0.5 else None
         )
-        cases.append(
-            {
-                "kind": "extract_incremental_text_from_history",
-                "args": [raw, history, settings],
-            }
-        )
+        cases.append((raw, history, settings))
     return cases
 
 
@@ -229,3 +236,65 @@ def test_smoke_reports_rust_ports_contract(tmp_path) -> None:
     # import는 성공하지만 비활성)처럼 사유가 빈 문자열인 경우가 있으므로,
     # 여기서는 키·타입 계약만 고정하고 강제 게이트는 --require-rust-ports가 담당한다.
     assert isinstance(payload.get("rust_ports_disabled_by_env"), bool)
+
+
+_WITHDRAWN_MODULE = (
+    "fa_core_subtitle_pipeline_impl_incremental_"
+    "extract_incremental_text_from_history"
+)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "철회 포트 보관 상태: 공백 판정(`\\x1c-\\x1f`) 10건 발산 확인됨. "
+        "R-1 재포트 전까지 `.pyd` 직접 비교는 실패가 정상이다."
+    ),
+)
+def test_withdrawn_extract_port_matches_python_when_loadable() -> None:
+    """철회 포트를 보관 `.pyd` 직접 import로만 비교한다.
+
+    - 로드 불가(예: ARM64의 x64 전용 `.pyd`)면 skip한다. x64 재포트 환경에서 실행한다.
+    - 지금은 알려진 발산 때문에 실패 → xfail이 정상 상태다.
+    - R-1 재포트 뒤 통과하면 strict XPASS로 스위트가 깨지므로 이 테스트를 삭제한다.
+    """
+    lib = str(REPO_ROOT / ".fast" / "lib")
+    if lib not in sys.path:
+        sys.path.insert(0, lib)
+    try:
+        native = importlib.import_module(_WITHDRAWN_MODULE)
+    except ImportError:
+        pytest.skip(
+            "보관 포트(x64 전용 `.pyd`)를 로드할 수 없어 건너뜀. "
+            "x64 재포트 환경에서 실행할 것."
+        )
+
+    from core.subtitle_pipeline_impl.incremental import (
+        extract_incremental_text_from_history as python_impl,
+    )
+
+    mismatches: list[str] = []
+    for raw, history, settings in _build_withdrawn_extract_cases():
+        expected = python_impl(raw, history, settings)
+        actual = native.extract_incremental_text_from_history(
+            raw, history, settings
+        )
+        got = (
+            actual.text,
+            actual.matched,
+            actual.duplicate,
+            actual.ambiguous,
+            actual.reason,
+        )
+        want = (
+            expected.text,
+            expected.matched,
+            expected.duplicate,
+            expected.ambiguous,
+            expected.reason,
+        )
+        if got != want:
+            mismatches.append(f"raw={raw!r} history={history!r} rust={got!r} python={want!r}")
+    assert not mismatches, (
+        f"{len(mismatches)}건의 Rust/Python 발산(앞 5건): " + "; ".join(mismatches[:5])
+    )

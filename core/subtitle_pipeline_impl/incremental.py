@@ -31,15 +31,18 @@ def find_compact_suffix_prefix_overlap(
             return length
     return 0
 
-def extract_incremental_text_from_history(
-    raw_text: str,
-    history_compact: str,
+def _extract_from_compact_history(
+    normalized_raw: str,
+    raw_compact: str,
+    compact_history: str,
     settings: Optional[dict[str, Any]] = None,
 ) -> IncrementalExtractResult:
-    normalized_raw = _normalize_runtime_text(raw_text, settings)
-    raw_compact = utils.compact_subtitle_text(normalized_raw)
-    compact_history = utils.compact_subtitle_text(history_compact)
+    """이미 정규화·압축된 값으로 증분을 추출한다 (내부 공용 본체).
 
+    공개 함수들은 raw 정규화·압축과 history 압축을 한 번씩만 수행하고 이
+    함수를 호출한다. 분기·반환 의미론은 기존 본체와 바이트 단위로 같다
+    (PIPELINE_LOCK.md 글로벌 히스토리 + suffix `rfind` 의미론 유지).
+    """
     if not raw_compact:
         return IncrementalExtractResult("", False, True, False, "empty")
 
@@ -100,25 +103,55 @@ def extract_incremental_text_from_history(
 
     return IncrementalExtractResult(normalized_raw, False, False, False, "full")
 
+def extract_incremental_text_from_history(
+    raw_text: str,
+    history_compact: str,
+    settings: Optional[dict[str, Any]] = None,
+) -> IncrementalExtractResult:
+    normalized_raw = _normalize_runtime_text(raw_text, settings)
+    raw_compact = utils.compact_subtitle_text(normalized_raw)
+    compact_history = utils.compact_subtitle_text(history_compact)
+    return _extract_from_compact_history(
+        normalized_raw, raw_compact, compact_history, settings
+    )
+
 def extract_incremental_text_with_recent_history(
     raw_text: str,
     history_compact: str,
     recent_history_compact: str,
     settings: Optional[dict[str, Any]] = None,
+    *,
+    _histories_are_compact: bool = False,
 ) -> IncrementalExtractResult:
-    recent_history = utils.compact_subtitle_text(recent_history_compact)
-    full_history = utils.compact_subtitle_text(history_compact)
+    """recent/full 두 history로 증분을 추출한다.
+
+    `_histories_are_compact=True`면 두 history 인자가 이미 압축되어 있음을
+    호출자가 보증하고 재압축을 건너뛴다. 파이프라인 코어(`commit_live_row`,
+    `apply_preview`)는 `confirmed_compact` 계열만 넘기므로 True를 쓴다.
+    그 외 호출자는 기본값(False)으로 기존 동작이 유지된다.
+    """
+    normalized_raw = _normalize_runtime_text(raw_text, settings)
+    raw_compact = utils.compact_subtitle_text(normalized_raw)
+    if _histories_are_compact:
+        recent_history = recent_history_compact
+        full_history = history_compact
+    else:
+        recent_history = utils.compact_subtitle_text(recent_history_compact)
+        full_history = utils.compact_subtitle_text(history_compact)
 
     if recent_history and recent_history != full_history:
-        recent_result = extract_incremental_text_from_history(
-            raw_text,
+        recent_result = _extract_from_compact_history(
+            normalized_raw,
+            raw_compact,
             recent_history,
             settings,
         )
         if recent_result.matched or recent_result.duplicate:
             return recent_result
 
-    return extract_incremental_text_from_history(raw_text, full_history, settings)
+    return _extract_from_compact_history(
+        normalized_raw, raw_compact, full_history, settings
+    )
 
 # fast-anything 스왑 철회 (2026-12-05):
 # `extract_incremental_text_from_history` Rust 포트는 x64 CI 차등 테스트에서

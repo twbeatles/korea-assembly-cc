@@ -204,6 +204,9 @@ def _apply_cli_storage_override(config_class: Any, root: Path) -> None:
     config_class.URL_HISTORY_FILE = str(root / "url_history.json")
     config_class.RECOVERY_STATE_FILE = str(root / "session_recovery.json")
     config_class.DATABASE_PATH = str(root / "subtitle_history.db")
+    # 원장 읽고 쓰기는 `_auto_save_ledger_path()` helper가 SESSION_DIR에서
+    # 호출 시점에 계산하지만, 하위 호환 상수도 함께 갱신한다.
+    config_class.AUTO_SAVE_LEDGER_FILE = str(root / "sessions" / "auto_save_ledger.json")
 
 
 def _run_window_instantiation_smoke(

@@ -12,6 +12,10 @@
   `get_word_diff`·`flatten_subtitle_text` 2종은 차등 262건 일치로 유지한다.
 - 재개 조건: Rust 소스의 공백 판정을 Python 집합과 일치시킨 뒤 x64 재빌드 → `.pyd` 교체 →
   `scripts/record_rust_port_hashes.py` manifest 갱신 → 차등 green. 그 전까지 릴리스 게이트는 활성 2종만 요구한다.
+- 정리(2026-12-13, P-3): 철회 `.pyd` 파일과 Rust 소스는 R-1 재포트용으로 보관하고,
+  번들(`subtitle_extractor.spec`), 해시 manifest, 주 차등 코퍼스에서는 제외했다.
+  보관 포트 비교는 `test_withdrawn_extract_port_matches_python_when_loadable`이
+  `.pyd` 직접 import로만 수행한다(로드 불가 환경 skip, 발산 중에는 strict xfail).
 
 - 근거 문서: `docs/BOTTLENECK_RUST_ANALYSIS.md` (상태: 부분 완료, `fast-anything scan/bench` 미실행)
 - 스킬 절차: `fast-anything` 스킬 (`scan → port → Rust 작성 → verify → enable → bench → report`)

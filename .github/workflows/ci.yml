@@ -61,6 +61,19 @@ jobs:
           name: pipeline-timing
           path: timing.json
 
+      - name: x64 Rust unit-cost report (A-2)
+        # 보고용(게이트 아님): r3/tu 워크로드를 Rust 활성·폴백 두 모드로 재어
+        # artifact로 남긴다. windows-latest(x64)에서 네이티브 단가를 확인하고
+        # R-1·ISSUE-S01 여유를 판단한다. ARM64 로컬에서는 두 모드 모두 폴백이다.
+        run: python scripts/measure_rust_unit_cost.py --output rust_unit_cost.json
+
+      - name: Upload Rust unit-cost report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-unit-cost
+          path: rust_unit_cost.json
+
       - name: Audit remediation fixture gates
         # 대용량 budget, Ed25519 manifest, 업데이트 rollback 계약을 명시적으로 고정한다.
         run: >-

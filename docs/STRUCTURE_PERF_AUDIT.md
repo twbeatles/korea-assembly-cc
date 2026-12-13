@@ -16,7 +16,7 @@
 
 | 순위 | 문제 | 심각도 / 신뢰도 | 상태 |
 |---|---|---|---|
-| 1 | 다행 배치에서 행마다 전체 히스토리 재압축 (ARM64 폴백, 최악 ~70ms/틱) | Medium / Likely(측정 기반) | 후속 과제 (코드 미변경) |
+| 1 | 다행 배치에서 행마다 전체 히스토리 재압축 (ARM64 폴백, 최악 ~70ms/틱) | Medium / Likely(측정 기반) | 해소 (2026-12-13, `tests/test_incremental_compact_budget.py`) |
 | 2 | 분할 잔재 미사용 import (`database_impl` 5종 + 파사드 7건 + core 12건) | Low / Confirmed | Fixed |
 | 3 | 큐 테스트 하네스 4벌 중복 | Low / Confirmed | Fixed (중앙화) |
 | 4 | `RUST_FUNCTIONS` 2벌 정의, `tu_workload_scan.py` 하드코딩 경로 | Low / Confirmed | Fixed |
@@ -80,7 +80,7 @@ probe tick(200ms) → preview 1건 → UI drain(100ms) → structured payload
 
 > Critical/High 확정 문제는 없다. 아래가 가장 위험도가 높은順이다.
 
-### [ISSUE-S01] 다행 배치에서 행마다 50KB 히스토리를 재압축한다 (ARM64 폴백)
+### [ISSUE-S01] 다행 배치에서 행마다 50KB 히스토리를 재압축한다 (ARM64 폴백) — 해소 (2026-12-13)
 
 - **위치:** `core/subtitle_pipeline.py` `commit_live_row` → `extract_incremental_text_with_recent_history`
   → `compact_subtitle_text(baseline_compact)` (매 호출), 호출자 `pipeline_state.py` 행 루프
@@ -92,8 +92,8 @@ probe tick(200ms) → preview 1건 → UI drain(100ms) → structured payload
 - **영향:** 프레임 드롭이 아니라 drain 지연. x64 Rust 경로에서는 4–11배 빨라 여유가 크다.
 - **근거:** 직접 측정(incremental 50k/5k 7.24ms/call, 2000 commit 2.8s) + `pipeline_state.py` 행 루프 코드.
 - **반증 확인:** cap 상한·Rust 가속·일반 부하 여유로 당장 예산 초과는 아니다. 그래서 수정하지 않았다.
-- **권장 수정 방향:** (후속) 배치 단위 baseline 1회 압축 후 행 루프에 주입, 또는 compact済 플래그 전달. 코어 의미론 변경이라 parity 벡터와 함께 가야 한다.
-- **필요한 회귀 테스트:** 다행 배치 타이밍 계약(벽시계가 아니라 연산량 기준: 재압축 호출 횟수 어서션).
+- **조치 (2026-12-13):** `incremental.py`에 `_extract_from_compact_history` 내부 함수를 두고 공개 래퍼는 정규화·압축을 1회씩만 수행한다. `commit_live_row`는 baseline 1회 압축 + `_histories_are_compact=True`로 재압축을 건너뛴다(50KB 호출 3회 → 1회). 의미론은 바이트 단위로 불변(구 구현 대비 102,114건 차등 불일치 0건, `measure_pipeline_timing.py --check` 통과).
+- **필요한 회귀 테스트:** 다행 배치 타이밍 계약(벽시계가 아니라 연산량 기준: 재압축 호출 횟수 어서션). → `tests/test_incremental_compact_budget.py`로 고정했다.
 
 ### [ISSUE-S02] 분할 잔재 미사용 import (database_impl 5종 + 파사드·core 19건)
 

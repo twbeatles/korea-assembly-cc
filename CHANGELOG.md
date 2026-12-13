@@ -2,6 +2,15 @@
 
 이 파일이 버전별 변경 메모의 단일 원본이다. `AGENTS.md` §6은 최신 항목 요약만 두고, `README.md` 변경 이력은 최신 항목 + 이 파일 링크만 둔다. `README.md` 첫 줄 버전이 `Config.VERSION`의 원천이다.
 
+## v16.15.2 (2026-12-13) — 핸드오프 잔여 정리 (B-1·P-1~P-3·A-1~A-3)
+- **B-1** 자동 저장 원장 경로가 `SESSION_DIR` 호출 시점 계산(`_auto_save_ledger_path`)으로 저장소 재지정·테스트 격리를 따라간다. `Config.AUTO_SAVE_LEDGER_FILE`은 하위 호환용으로 유지.
+- **P-2** `slice_from_compact_index` 하이브리드: 앞쪽 인덱스는 기존 루프, 뒤쪽(증분 추출 분포)은 C 속도 정규식+끝에서 세기. 1만 건 동등성 회귀(`tests/test_text_utils_slice_equivalence.py`).
+- **P-1** 행 확정마다 50KB 히스토리 중복 압축 해소: `_extract_from_compact_history` 내부 함수 분리, `commit_live_row`는 baseline 1회 압축+`_histories_are_compact`로 재압축 생략. 구 구현 대비 102,114건 차등 불일치 0건, 연산량 회귀(`tests/test_incremental_compact_budget.py`). STRUCTURE_PERF_AUDIT ISSUE-S01 해소.
+- **P-3** 철회 포트 잔재 정리: spec 번들 목록·SHA256SUMS·주 차등 코퍼스에서 제외하고 보관 `.pyd` 직접 import 비교 테스트(`strict xfail`)로 착시를 해소. R-1 재포트 시 복구.
+- **A-1** `ui/` 파사드 11곳 `__all__` 확립 + 계약 테스트. **A-2** x64 Rust 단가 보고 CI 편입(`scripts/measure_rust_unit_cost.py`). **A-3** 렌더 측정 스크립트(`scripts/measure_render_cost.py`).
+- pytest 스텁(`typings/pytest`)에 실제 API(`xfail` 마크, `skip`의 `NoReturn`)를 보정.
+- **회귀**: 신규 테스트 8건 포함 전체 pytest 853 passed·22 skipped + pyright 0 errors.
+
 ## v16.15.1 (2026-12-13) — PROJECT_AUDIT 후속 8건
 - 알림 이력이 archive 소속 엔트리로 이동하고 실패 시 인라인 검색으로 대체된다.
 - 세션 교체·병합·hydrate·리플로우에서 적중 이력이 초기화되고 undo 복원은 유지된다.

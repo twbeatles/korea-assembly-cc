@@ -74,6 +74,16 @@ class SessionSaveSnapshot:
         )
 
 
+def _auto_save_ledger_path() -> Path:
+    """자동 저장 원장 경로 (호출 시점에 `Config.SESSION_DIR`에서 계산).
+
+    `Config.AUTO_SAVE_LEDGER_FILE`은 클래스 정의 시점에 고정되므로 테스트
+    monkeypatch나 `--smoke-storage-dir` 재지정을 따라가지 않는다. 원장
+    읽고 쓰기는 항상 이 helper를 사용하고, 상수는 하위 호환용으로만 둔다.
+    """
+    return Path(Config.SESSION_DIR) / "auto_save_ledger.json"
+
+
 class MainWindowPersistenceSessionSaveMixin(MainWindowHost):
     """세션 스냅샷 저장 (SRP: JSON+DB 동기/비동기 저장)."""
 
@@ -162,7 +172,7 @@ class MainWindowPersistenceSessionSaveMixin(MainWindowHost):
 
     def _read_auto_save_ledger(self) -> list[str]:
             """자동 저장본 원장 읽기 (없거나 깨졌으면 빈 목록)."""
-            ledger_path = Path(Config.AUTO_SAVE_LEDGER_FILE)
+            ledger_path = _auto_save_ledger_path()
             try:
                 if not ledger_path.is_file():
                     return []
@@ -178,7 +188,7 @@ class MainWindowPersistenceSessionSaveMixin(MainWindowHost):
 
     def _write_auto_save_ledger(self, paths: list[str]) -> None:
             try:
-                utils.atomic_write_json(Config.AUTO_SAVE_LEDGER_FILE, list(paths))
+                utils.atomic_write_json(str(_auto_save_ledger_path()), list(paths))
             except Exception:
                 logger.debug("자동 저장 원장 기록 실패", exc_info=True)
 

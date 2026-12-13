@@ -20,6 +20,11 @@ from core.config import Config
 from core.live_list import build_live_list_url, parse_live_list_payload
 from core.recovery_candidates import RecoveryCandidate
 
+__all__ = [
+    "LiveBroadcastDialog",
+    "RecoveryCandidateDialog",
+]
+
 
 def _parse_live_list_payload(payload: bytes) -> dict[str, object]:
     return parse_live_list_payload(payload)

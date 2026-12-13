@@ -34,7 +34,7 @@ from pathlib import Path
 block_cipher = None
 
 
-def _load_version_from_readme(default: str = "16.15.1") -> str:
+def _load_version_from_readme(default: str = "16.15.2") -> str:
     spec_path = Path(globals().get("__file__", "subtitle_extractor.spec")).resolve()
     readme_path = spec_path.parent / "README.md"
     try:
@@ -302,7 +302,9 @@ a.binaries = [x for x in a.binaries if not any(
 _FAST_RUST_EXTS = [
     'fa_core_text_utils_get_word_diff.pyd',
     'fa_core_text_utils_flatten_subtitle_text.pyd',
-    'fa_core_subtitle_pipeline_impl_incremental_extract_incremental_text_from_history.pyd',
+    # 철회 포트(`extract_incremental_text_from_history`, 공백 판정 발산)는
+    # 번들에 넣지 않는다. R-1 재포트 시 이 목록에 복구한다. `.pyd` 파일과
+    # Rust 소스는 `.fast/ports/.../`와 `.fast/lib/`에 보관한다.
 ]
 for _ext in _FAST_RUST_EXTS:
     _ext_path = os.path.join(SPECPATH, '.fast', 'lib', _ext)
