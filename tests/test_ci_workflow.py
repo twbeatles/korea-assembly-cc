@@ -87,8 +87,39 @@ def test_ci_forces_utf8_and_offscreen_for_windows_runner() -> None:
     assert re.search(r"(?m)^\s*QT_QPA_PLATFORM:\s*offscreen\s*$", text)
 
 
-def test_ci_runs_update_signature_and_rollback_fixtures() -> None:
+def test_ci_full_pytest_covers_audit_fixtures_without_duplicate_steps() -> None:
+    """fixture subset 단계는 전체 pytest와 겹치므로 분리하지 않는다.
+
+    재발 방지: subset 단계를 다시 추가하면 같은 테스트를 두 번 실행한다.
+    fixture 계약은 전체 실행이 커버하므로 파일 존재만 고정한다.
+    """
     text = _workflow_text()
-    assert "tests/test_update_manifest.py" in text
-    assert "tests/test_update_installer.py" in text
-    assert "tests/test_resource_budget.py" in text
+    assert "Audit remediation fixture gates" not in text
+    assert "Run pytest" in text
+    for name in (
+        "tests/test_update_manifest.py",
+        "tests/test_update_installer.py",
+        "tests/test_resource_budget.py",
+    ):
+        assert (REPO_ROOT / name).is_file(), (
+            f"fixture covered by full pytest is missing: {name}"
+        )
+
+
+def test_ci_pytest_does_not_repeat_workspace_pyright() -> None:
+    """workspace pyright는 fail-fast 단계에서 검증하므로 pytest에서 제외한다.
+
+    재발 방지: test_pyright_regression 2건은 workspace 전체를 다시 검사한다.
+    CI 전체 pytest가 이를 포함하면 pyright가 3회 실행된다.
+    로컬 `pytest -q`에서는 제외하지 않는다(게이트 유지).
+    """
+    text = _workflow_text()
+    assert "--pyright-only" in text, "CI must keep the fail-fast pyright step"
+    assert (
+        "--deselect tests/test_pyright_regression.py"
+        "::test_pyright_reports_zero_workspace_errors_in_process" in text
+    )
+    assert (
+        "--deselect tests/test_pyright_regression.py"
+        "::test_pyright_reports_zero_workspace_errors_subprocess" in text
+    )

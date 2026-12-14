@@ -74,26 +74,16 @@ jobs:
           name: rust-unit-cost
           path: rust_unit_cost.json
 
-      - name: Audit remediation fixture gates
-        # 대용량 budget, Ed25519 manifest, 업데이트 rollback 계약을 명시적으로 고정한다.
-        run: >-
-          python -m pytest
-          tests/test_resource_budget.py
-          tests/test_update_manifest.py
-          tests/test_update_installer.py
-          tests/test_audit_remediation_20261103.py
-          tests/test_additional_audit_20261103.py
-          tests/test_audit_followup_20261105.py
-          tests/test_audit_followup_20261107.py
-          tests/test_audit_followup_20261108.py
-          tests/test_recovery_candidates.py
-          tests/test_session_storage_integration.py
-          tests/test_database_save_idempotency.py
-          -q --tb=line
-
       - name: Run pytest
-        # test_pyright_regression 포함 — pyright 0 errors 를 테스트로 재검증
-        run: python -m pytest -q --tb=line
+        # fixture 계약(budget·manifest·rollback 등)은 전체 실행에 포함되므로
+        # subset 단계로 분리하지 않는다(중복 실행 방지).
+        # workspace pyright는 위 fail-fast 단계에서 이미 검증했으므로,
+        # 같은 검사를 반복하는 회귀 테스트 2건은 제외한다
+        # (로컬 `pytest -q`에서는 그대로 실행된다).
+        run: >-
+          python -m pytest -q --tb=line
+          --deselect tests/test_pyright_regression.py::test_pyright_reports_zero_workspace_errors_in_process
+          --deselect tests/test_pyright_regression.py::test_pyright_reports_zero_workspace_errors_subprocess
 
   compatibility:
     name: Source compatibility (${{ matrix.os }}, Python ${{ matrix.python }})
