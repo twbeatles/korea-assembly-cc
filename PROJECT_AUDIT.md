@@ -1,270 +1,246 @@
 # Project Audit
 
-감사일: **2026-12-12 (Asia/Seoul)** · 대상: **v16.15.0 / working tree (`a4c5a8b` + 미커밋 Phase 1+2 배치)**
+감사일: **2026-12-14 (Asia/Seoul)** · 대상: **v16.15.2 / working tree (`6cfec3d` + 미커밋 `site-drift.yml` schedule 제거·관련 테스트 수정)**
 
-기능 구현·런타임 안정성 중심의 일회 감사다. 제품 코드는 수정하지 않았고, 이 리포트만 작성했다. 이전 감사(`PROJECT_AUDIT.md` 2026-12-05판, Rust 포트·게이트·체크리스트 후속)는 git 이력에 보존되며, 본 감사는 그 이후 작업 — `PROJECT_ENHANCEMENT_PLAN.md` Phase 1+2 실장분(E-1·E-2·E-3·E-4·E-5·N-3·M-1·M-2·M-3, v16.15.0) — 을 중심으로 감사했다. 기존 파이프라인 코어·수집기·업dater·Rust 포트 영역은 이번 범위가 아니며, 이전 감사 결론을 뒤집을 근거는 찾지 못했다.
+## 후속 조치 (2026-12-14 구현, v16.15.3)
 
-## 후속 조치 (2026-12-12~13 구현 완료, v16.15.1)
+감사 당일 같은 세션에서 아래 항목을 구현·검증했다. 조치 내용은 §4·§5의 권고와 같다.
 
-감사 당일 8건 전부를 같은 작업 세션에서 구현·검증했다. 아래는 실장 내용이며 §4의 원래 권고와 일치한다.
-
-| 이슈 | 조치 | 검증 |
+| 항목 | 조치 | 회귀 테스트 (`tests/test_audit_followup_20261214.py`) |
 |---|---|---|
-| ISSUE-001 | `_move_to_alert_hit`이 tail 미발견 시 archive 포함 전체 순회로 전역 인덱스를 찾아 이동, 실패 시 인라인 검색 대체 | 신규 테스트 3건(archive 이동·대체·토스트) |
-| ISSUE-002 | 위원회 목록을 `db_committee_list` 백그라운드 태스크로 캐시, 폼은 캐시로 즉시 표시 후 결과 도착 시 갱신, 저장 완료·시작 시 갱신, 종료 중·실패는 무시 | 신규 테스트 3건(결과 반영·무음 실패·종료 중 스킵·백그라운드 사용) |
-| ISSUE-003(a) | 자동 저장본 JSON 최근 30개 유지(원장 `auto_save_ledger.json`, DB 행 유지, 저장소 밖 경로 보호) | 신규 테스트 1건(보존·삭제·범위 밖 제외) |
-| ISSUE-003(b) | 날짜 필터를 KST 기준 UTC 범위 비교로 변경(FTS·literal 공유 1곳) | 신규 테스트 1건(자정 경계) + 기존 테스트 그대로 통과 |
-| ISSUE-004 | `_replace_subtitles_and_refresh` 진입 1곳에서 이력 초기화(`keep_alert_history`는 undo 복원만) | 신규 테스트 2건 + 기존 undo 테스트에 보존 assertion 추가 |
-| ISSUE-005 | 자동 저장 완료 상태에 중지 요약 병합, 수동 저장은 기존 문구 유지 | 신규 테스트 2건 |
-| ISSUE-006 | 자동 저장 파일명을 스마트 파일명(위원회_날짜_시간)으로 변경 | 신규 테스트 1건 |
-| ISSUE-007 | `site-drift.yml`을 drift/live-smoke 별도 job으로 분리 | 워크플로 계약 테스트에 job명 assertion 추가 |
-| ISSUE-008 | README 비교표·저장 형식에 CSV 추가 | README 포함 assertion 추가 |
+| ISSUE-001 | undo 스냅샷에 `saved_revision` 기록. 스냅샷 이후 저장이 있었으면 복원 후 dirty | 저장 후 undo → dirty, 저장 없는 undo → clean 유지 |
+| ISSUE-002 | `_auto_save_after_terminal_capture`를 error·finished·subtitle_not_found 분기에서 모달보다 먼저 호출 | 종료 메시지 4종 트리거·순서, 중지 중 비호출 |
+| ISSUE-003 | `format_db_timestamp_kst`로 히스토리·검색 시각을 KST로 표시(저장은 UTC 유지) | 변환 경계·빈 값·형식 오류, 두 표시 함수 |
+| ISSUE-004 | 보존 정리를 `session_save_done` 성공 뒤로 이동, 수동 저장 경로는 원장에서 제외, 실패 시 대기 경로 초기화 | 시작 거부 시 무삭제, 성공 시 정리, 수동 덮어쓰기 원장 제외, 실패 초기화 |
+| ISSUE-005 | `_coerce_settings_text`로 INI list 값을 문자열로 정규화 | 실제 QSettings INI 왕복 |
+| TEST-HANG | 공용 real-Qt fixture(`qt_window`)에서 E-4 자동 저장 비활성화(전용 테스트가 커버). 종료 분기 자동 저장이 시작한 뒤 teardown `close()`가 낡은 revision의 `session_save_done`을 처리해 dirty를 되살려 종료 확인 모달에서 영원히 멈추던 hang 해소 | 전체 pytest 868 passed·22 skipped(29.39s, hang 전 91.5s대·무한 대기) |
+| D-1~D-3 | AGENTS §6·10-2, 핸드오프 M-1, README 자동 저장 문구 갱신 | `test_update_documentation.py` |
 
-최종 게이트: 전체 pytest 844 passed·20 skipped(종료 코드 0), `check_before_push.py --pyright-only` 0 errors, parity sync 통과.
+미조치: **G-1**(방송 종료·무자막 감지)은 동작 방식(알림/자동 중지)과 Chrome 확장 parity 결정이 필요해 보류. **S-1**은 기존 계약 테스트(`tests/test_audit_followup_20261105.py::test_recovery_scan_has_global_budgets_and_cancellation`)가 "한도 초과는 예외로 알린다"를 의도적으로 고정하고 있어, 도달 가능성 측정 없이 바꾸지 않기로 하고 보류했다(구현 시도 후 되돌림). **S-2·S-3**은 측정 전 구조 변경이라 보류.
+
+---
+
+기능 구현·런타임 안정성 중심의 전체 감사다. 감사 시점에는 제품 코드를 수정하지 않았고 이 리포트만 작성했다(조치는 위 "후속 조치" 참고). 이전 감사(2026-12-12판, v16.15.0 배치 대상 8건)는 v16.15.1에서 전부 조치됐고 git 이력에 보존된다. 이번 감사는 그 후속 조치가 실제로 닫혔는지 확인하고, 이전 감사가 범위 밖으로 둔 영역(세션 dirty/undo 계약, worker 종료 경로, DB 표시 시간대, 설정 로드, 복구 탐색, 업데이트 설치)을 다시 추적했다.
 
 ---
 
 ## 1. Executive Summary
 
-**전체 상태: 양호하나, 새로 들어간 무인·백그라운드 흐름(E-1·E-3·E-4)이 장시간 세션에서 맞물리는 지점에 실제 결함과 공백이 있다.** 파이프라인 코어·원자 저장·operation ID 멱등·손상 격리 등 기존 방어선은 코드에 그대로 있고, 이번 배치의 DB 계약 변경(`latest_only`·additive 필터)은 마이그레이션과 함께 안전하게 설계됐다. 새로 확인된 가장 중요한 문제는 **알림 적중 이력의 "해당 자막으로 이동"이 runtime archive로 flush된 엔트리에는 동작하지 않는다**는 점이다. 헤드리스 장시간 수집(바로 이 배치가 겨냥한 시나리오)에서는 2,000개 초과 시점부터 이력 이동이 실패한다.
+**전체 상태: 양호.** 파이프라인 코어, 원자 저장(`tempfile`+`fsync`+`os.replace`), `save_operation_id` 멱등 저장, 큐 포화 시 coalescing·overflow 보존, 업데이트 서명·해시·롤백 같은 핵심 방어선은 코드와 테스트에 그대로 있다. 전체 pytest는 853 passed·21 skipped로 통과했다. 이전 감사 8건의 조치(아카이브 이동, KST 날짜 필터, 자동 저장 보존, 위원회 비동기 캐시 등)도 코드에서 확인했다.
 
-**전체 위험도: Medium.** Critical 0건, High 0건, Medium 3건, Low 5건을 보고한다.
+**전체 위험도: Low~Medium.** Critical 0건, High 0건, Medium 3건, Low 2건을 보고한다. 데이터를 파괴하는 경로는 찾지 못했다. 다만 **"지금 화면의 내용이 저장되어 있다"는 앱의 판단이 실제와 어긋나는 경로**가 두 곳 있다.
 
 | 순위 | 문제 | 심각도 / 신뢰도 |
 |---|---|---|
-| 1 | 알림 이력 이동이 archive flush 엔트리를 찾지 못함 (E-3, 무인 장시간 시나리오 정면) | Medium / Confirmed |
-| 2 | 위원회 목록 조회를 UI 스레드에서 DB 락 직결로 수행 (E-5, 대용량 저장 중 UI 프리즈) | Medium / Likely |
-| 3 | 자동 저장 기본 ON + 보존 정책 없음, 날짜 필터 UTC/KST 9시간 경계 (E-4·E-5, 운영 데이터 증가·조회 누락) | Medium / Likely |
-| 4 | 세션 교체·병합·hydrate·리플로우에서 적중 이력 미초기화, 중지 요약 상태 덮어씀, 파일명 규칙 미준수, README 비교표 CSV 누락, drift 실패 시 smoke 스킵 (E-3·E-4·N-3·M-1) | Low / Confirmed |
+| 1 | 저장 후 되돌리기(Ctrl+Z)를 하면 내용이 바뀌었는데도 세션이 "저장됨"으로 표시되어, 종료·불러오기·시작 시 저장 확인을 건너뜀 (ISSUE-001) | Medium / Confirmed(재현) |
+| 2 | 수집이 오류·재연결 소진·자막 없음으로 스스로 끝나면 "수집 종료 시 자동 저장"이 실행되지 않음. 무인 수집에서 가장 흔한 종료 경로다 (ISSUE-002) | Medium / Confirmed |
+| 3 | DB 히스토리·검색 결과가 UTC 시각을 그대로 표시해 9시간 어긋남. 날짜 필터는 KST라 결과 날짜가 필터와 모순돼 보임 (ISSUE-003) | Medium / Confirmed(재현) |
+| 4 | 자동 저장 보존 정리가 저장 성공 전에 실행되고, 사용자가 덮어쓴 파일도 정리 대상에 남음 (ISSUE-004) | Low / Confirmed |
+| 5 | portable 모드에서 `settings.ini`의 키워드 값을 손으로 고치면 시작할 때마다 오류로 종료됨 (ISSUE-005) | Low / Confirmed(재현) |
 
-**데이터 손상/유실 가능성: 유실 없음, 오작동 2건(조회 누락·이동 실패).** 세션 JSON·SQLite·백업이 손상되는 경로는 찾지 못했다. 특히 우려했던 "E-4 자동 저장이 archive를 빠뜨리는가"는 코드 추적과 저장 경로 대조로 반증됐다(수동 저장과 동일한 `_iter_full_session_entries` 스트리밍 경로, `_retire_capture_run`은 큐 상태만 정리하고 archive를 건드리지 않음).
-
-**가장 먼저 볼 영역:** `ui/main_window_impl/view_search.py`(`_move_to_alert_hit`), `ui/main_window_impl/database_dialogs_search.py`(`_show_db_search` 위원회 조회), `ui/main_window_impl/persistence_session_save.py`(`_maybe_auto_save_session_on_stop`), `core/database_impl/search_stats.py`(날짜 비교).
+**데이터 손상·유실 가능성: 파괴 없음, 조건부 미저장 1건.** ISSUE-001은 사용자가 되돌린 내용이 저장 확인 없이 메모리에서 사라질 수 있는 경로다. 되돌린 내용은 원래 파일이나 DB의 이전 계보 행에 남아 있으므로 복원할 수는 있다. 하지만 앱은 그 사실을 알려주지 않는다. ISSUE-002는 dirty 프롬프트, 5분 자동 백업, runtime archive가 그대로 보호하므로 유실로 이어지지 않는다. ISSUE-004는 JSON만 지우고 DB 행은 유지한다.
 
 ## 2. Project Understanding
 
 ### 목적
 
-국회 인터넷의사중계(`assembly.webcast.go.kr`)의 AI 자막을 Selenium/Chrome으로 실시간 수집해 편집·검색·내보내는 Windows용 PySide6 데스크톱 앱이다. 수집 계약을 공유하는 Chrome 확장(`korea-assembly-cc-chrome`)이 형제 제품이며 `parity/` 계약·벡터로 양쪽을 맞춘다. 이번 배치(v16.15.0)는 수집 이후 흐름 — 트레이 알림(E-1), 알림 이력(E-3), 종료 자동 저장(E-4), DB 검색 개선(E-2·E-5), CSV(N-3), CI 게이트(M-1·M-2), 문서 단일화(M-3) — 을 잇는다.
+국회 인터넷의사중계(`assembly.webcast.go.kr`)의 AI 자막을 Selenium/Chrome으로 실시간 수집하고, 편집·검색·내보내기(TXT·SRT·VTT·CSV·DOCX·HWPX·HWP·RTF·JSON)와 SQLite 히스토리 관리를 하는 PySide6 데스크톱 앱이다. 주 대상은 Windows이고(`process_wait`·`os.startfile`·HWP COM), 저장 경로 정책에는 비-Windows XDG 분기도 있다. 형제 제품인 Chrome 확장과는 `parity/` 계약·벡터로 수집 의미론을 맞춘다.
 
-### 주요 entrypoint
+### 구조
 
-- `국회의사중계 자막.py` `main()`: 일반 실행, `--smoke`, `--smoke-storage-preflight`, `--smoke-instantiate-window`, `--apply-update`
-- `scripts/apply_update.py`, `scripts/check_before_push.py`, `scripts/run_release_verification.py`, `scripts/measure_pipeline_timing.py`, `scripts/check_live_list_drift.py`
-- `.github/workflows/ci.yml`(pytest+pyright+타이밍 게이트), `.github/workflows/site-drift.yml`(주간 계약 점검), `.github/workflows/release.yml`
+- **엔트리포인트**: `국회의사중계 자막.py` `main()` — 일반 실행, `--smoke`, `--smoke-instantiate-window`, `--smoke-storage-preflight`, `--apply-update`/`--recover-update`(업데이트 helper).
+- **`core/`**: 설정 facade(`config_impl/`), 파이프라인(`subtitle_pipeline*`, `live_capture_impl/`, `fallback_commit.py`), 저장(`file_io.py`, `resource_budget.py`, `recovery_candidates.py`, `runtime_archive_owner.py`), DB(`database_impl/` core·schema·sessions·search_stats·fts), 업데이트(`update_manifest.py`, `update_installer.py`), URL 정책·live list.
+- **`ui/`**: `MainWindow` 파사드 + `main_window_impl/`의 책임별 mixin(capture·pipeline·persistence·runtime_lifecycle·database_dialogs·view·ui). 공통 `self` 계약은 `MainWindowHost`(`ui/main_window_types.py`).
 
-### 이번 배치의 핵심 모듈
-
-| 영역 | 구현 | 비고 |
-|---|---|---|
-| 트레이 알림 | `view_search.py` `_check_keyword_alert`→`_notify_keyword_outside_window`, `ui/tray.py` `messageClicked` 연결 | 키워드별 30초 쿨다운(`Config.ALERT_TRAY_COOLDOWN_SECONDS`) |
-| 알림 이력 | `view_search.py` `_record_alert_hit`·`_show_alert_history`·`_move_to_alert_hit`, `ui/layout.py` 상태바 칩 | 세션 메모리 상한 500건, 저장 계약 제외 |
-| DB 검색 | `core/database_impl/search_stats.py`(`latest_only`·`committee_name`·`date_from`·`date_to`), `database_dialogs_search.py`(스니펫·폼·`_execute_db_search`) | `DatabaseProtocol` 동기 갱신, 마이그레이션은 `schema.py`가 담당 |
-| 자동 저장 | `persistence_session_save.py` `_maybe_auto_save_session_on_stop`, `_stop` 후 `_reset_ui` 사이 호출 | 기본 ON(`AUTO_SAVE_SESSION_ON_STOP_DEFAULT=True`), `for_app_exit` 제외 |
-| CSV | `persistence_exports_text.py` `_save_csv`·`_iter_csv_rows`·`_sanitize_csv_cell`, 파일 메뉴 항목 | `utf-8-sig`, 수식 주입 `'` 방어, 문단화 미적용 |
-| CI | `site-drift.yml` 신설, `ci.yml` 타이밍 게이트 | drift strict + artifact, live smoke 동봉 |
-| 문서 | `CHANGELOG.md` 신설, `AGENTS.md` 단일 원본, `CLAUDE.md`·`GEMINI.md` 포인터, v16.15.0 | `test_update_documentation.py`가 새 계약을 고정 |
-
-### 데이터 저장 방식
-
-저장소 루트는 `core/config_impl/storage.py` 3모드(development=repo root, portable=EXE 폴더, frozen 기본 `%LOCALAPPDATA%\AssemblySubtitle\Extractor`). SQLite `subtitle_history.db`(WAL, `created_at DEFAULT CURRENT_TIMESTAMP` = UTC), 세션 JSON(`sessions/`), 자동 백업, runtime archive(`backups/runtime_sessions/<run>/`), `session_recovery.json`, 실시간 TXT(배타 생성), URL 히스토리·프리셋 JSON, QSettings(portable은 `settings.ini`)를 쓴다. 이번 배치 전후로 저장 포맷·스키마 변경은 additive만 있다(신규 컬럼 없음, 기존 마이그레이션 재사용).
-
-### 핵심 실행 흐름 (이번 배치 관련)
+### 실행 흐름 (입력 → 결과)
 
 ```text
-수집 중 commit → _publish_capture_commit → _check_keyword_alert(토스트+트레이/작업표시줄, 키워드 반환)
- → _record_alert_hit(entry_id, keyword) → 상태바 칩 🔔 n
-중지 → drain/finalize(2회) → _retire_capture_run(큐 상태만 정리) → _reset_ui
- → _maybe_auto_save_session_on_stop(dirty·run당 1회·UI 스레드) → 백그라운드 원자 저장(JSON+DB)
- → session_save_done(revision 일치 시 dirty 해제)
-DB 검색 → (신규) UI 스레드 committee 목록 직결 조회 → 폼 → _execute_db_search → DBWorker
- → 결과(스니펫+툴팁, latest_only 기본) → 더 보기(상태 filters 재사용)
+URL 입력 → url_policy 검증 → _start (dirty 확인) → Worker 스레드(Selenium)
+ → live_list/페이지에서 xcgcd 보완 → Observer 주입 / structured probe
+ → message_queue(maxsize 500, run_id envelope, sequence) → UI 100ms 타이머
+ → _prepare_preview_raw → 파이프라인(GlobalHistory+Suffix) → capture_state.entries
+ → 렌더·알림·실시간 TXT·segment flush(2,000개)·5분 백업·recovery 포인터
+중지 → drain/finalize ×2 → _reset_ui → (E-4) 자동 저장 → 백그라운드 JSON 스트리밍 저장
+ → DBWorker(save_session, 단일 트랜잭션) → app_control_queue → session_save_done(revision 일치 시 dirty 해제)
 ```
+
+### 저장 방식
+
+저장소 루트는 3모드다(development=repo root, portable=EXE 폴더+`settings.ini`, frozen 기본 `%LOCALAPPDATA%\AssemblySubtitle\Extractor`). SQLite `subtitle_history.db`(WAL, 스레드별 연결, `RLock` 직렬화, `created_at DEFAULT CURRENT_TIMESTAMP`=UTC), 세션 JSON(`sessions/`, 자동 저장 원장 `auto_save_ledger.json`), 자동 백업(`backups/`), runtime archive(`backups/runtime_sessions/<run>/` manifest+segment+tail, owner lease), `session_recovery.json`, 실시간 TXT(`realtime_output/`, 배타 생성), URL 히스토리·프리셋 JSON, QSettings(레지스트리 또는 INI)를 쓴다.
+
+### 외부 의존성
+
+PySide6, Selenium 4(Chrome·WebDriver 자동 관리), 국회 `live_list.asp` API·플레이어 페이지 DOM(가장 잦은 외부 변경 요인), python-docx·pywin32(선택), 내장 Ed25519 공개키 기반 업데이트 manifest, Rust 확장(`.pyd`, x64 전용, ARM64는 Python fallback).
 
 ## 3. Audit Coverage & Limitations
 
-### 직접 확인한 모듈
+### 확인한 모듈
 
-`view_search.py`(알림·이력 전 범위), `pipeline_state.py`(이력 기록 호출부), `ui/tray.py`, `ui/layout.py`(칩), `runtime_lifecycle_extraction.py`·`view_editing.py`(이력 초기화점), `pipeline_messages.py`(`_complete_loaded_session`·`session_save_done`·리플로우 적용), `search_stats.py`(신규 인자 전 분기), `sessions.py`(`list_committee_names`), `schema.py`(마이그레이션), `database_dialogs_search.py`(스니펫·폼·실행·더보기), `database_worker.py`(결과 전달), `persistence_session_save.py`(자동 저장), `runtime_lifecycle_stop.py`(호출 순서), `runtime_state.py`(설정 로드), `ui/menus.py`·`ui/theme_status.py`(토글), `persistence_exports_text.py`(CSV), `persistence_runtime_readers.py`(전체 세션 순회), `runtime_driver.py`(`_retire_capture_run`·undo 복원), `core/models.py`(`clone` ID 보존), `main_window_common.py`·`main_window_types.py`(계약), `database_dialogs.py`(퍼사드), `measure_pipeline_timing.py`, `site-drift.yml`, `ci.yml`, `CHANGELOG.md`·`AGENTS.md`·`README.md`·`CLAUDE.md`·`GEMINI.md`, `subtitle_extractor.spec`, `tests/test_update_documentation.py`·`tests/test_ui_ux_plan_20260327.py`(수정분).
+`core/file_io.py`, `core/database_impl/`(core·schema·sessions·search_stats), `core/recovery_candidates.py`, `core/update_installer.py`, `ui/main_window_common.py`(두 큐 래퍼), `pipeline_queue.py`(worker·control 메시지 포화 처리), `pipeline_messages.py`(error·finished·subtitle_not_found·session_save_done·reflow_done·세션 로드 완료), `pipeline_stream.py`(`_replace_subtitles_and_refresh`·finalize), `runtime_lifecycle_stop.py`(`_stop` 전체), `runtime_lifecycle_shutdown.py`(`closeEvent`), `runtime_driver.py`(실시간 저장·undo·revision/dirty), `runtime_state.py`(설정 로드), `persistence_session_save.py`(자동 저장·원장·보존·스냅샷 저장), `persistence_session_deferred.py`(dirty 보호), `persistence_session_recovery.py`, `persistence_runtime_archive.py`(archive 정리), `database_worker.py`(DBWorker·결과 처리), `database_dialogs_base.py`(DB 세션 스트리밍 로드), `database_dialogs_history.py`·`database_dialogs_search.py`(표시 형식), `view_editing.py`(파괴적 편집·undo 스냅샷), `capture_live.py`(생중계 감지), `국회의사중계 자막.py` `main()`, `.github/workflows/*.yml`, `README.md`·`AGENTS.md`·`CLAUDE.md`·`GEMINI.md`·`CHANGELOG.md`·`docs/REMAINING_WORK_HANDOFF.md`.
 
-### CodeGraph 사용
+### 분석 도구
 
-CodeGraph MCP 도구(`codegraph_explore`)는 이 세션의 도구 목록에 없어 호출하지 못했다(대신 `muse.search` + 원본 직접 열람으로 전수 추적). `.codegraph/` 디렉터리는 저장소에 존재하므로, 인덱스 자체가 없는 것은 아니다. 아래 호출 관계는 전부 원본 파일에서 확인한 것이다.
+- **CodeGraph MCP(`codegraph_explore`)**: 이번 세션에서 사용했다. 파일 I/O 호출자(`canonical_path_key` 18곳·`atomic_write_text` 7곳·`next_available_path` 8곳), 큐 경로(`_emit_control_message` → `AppControlMessageQueue.put_nowait`), `_stop` → `_finalize_pending_subtitle` → `_finalize_subtitle` 흐름, `_maybe_auto_save_session_on_stop`의 호출자(제품 코드에서 `runtime_lifecycle_stop.py` 1곳뿐), `closeEvent` → `_run_after_dirty_session_action` 경로를 확인했다. 결과는 원본 열람과 Grep으로 교차 확인했다.
+- **보조**: Grep(호출점 전수 확인), 직접 열람, scratchpad 재현 스크립트(저장소 밖, 제품 코드 무변경).
 
-### 실행한 테스트·스크립트
+### 수행한 테스트·검증
 
 | 검증 | 결과 |
 |---|---|
-| `pytest -q --ignore=tests/test_live_contract_smoke.py` (전체, offscreen 아님·실기기 Windows) | **829 passed, 20 skipped, 종료 코드 0** |
-| `python scripts/check_before_push.py --pyright-only` | **errors 0, warnings 0 (220 files)** + parity sync 통과 |
-| `python scripts/measure_pipeline_timing.py --check` | **ok: true, 종료 코드 0** (first_commit 2000.0ms / 예산 2200ms, 합성 시계라 결정적) |
-| FTS 실DB 대조 스크립트(`latest_only`·위원회·`list_committee_names`, 임시 DB) | 최신본 1건·중복 3건·위원회 필터 전부 기대대로 동작, SQL 오류 없음 |
-| `ruff check` (프로젝트 미설정·비게이트, 참고용) | 신규 파일의 미사용 import 1건 제거·3.10 호환 `noqa` 1건. 나머지 지적은 베이스라인 기존 관례 |
+| `pytest -q -x --ignore=tests/test_live_contract_smoke.py` (Windows 11 **ARM64**, Python 3.15 arm64) | **853 passed, 21 skipped, 종료 코드 0** (91.5s). `-rs`로 다시 실행해도 같은 결과(52.5s) |
+| `python scripts/check_before_push.py --pyright-only` | **pyright 1.1.414 errors=0 warnings=0 (225 files)** + parity sync 통과, 종료 코드 0 |
+| ISSUE-001 재현 스크립트(`MainWindow.__new__` + 실제 revision/undo 메서드) | 저장 후 dirty=False·undo 스냅샷 유지 → undo 후 내용 복원·**dirty=False** 확인 |
+| ISSUE-003 재현 스크립트(임시 DB, 실제 `DatabaseManager`·표시 함수) | 로컬 21:12:11에 저장한 세션이 히스토리에 **`[2026-12-14 12:12:11]`** 로 표시. 같은 날 KST 필터로는 1건이 정상 조회됨 |
+| ISSUE-005 재현 스크립트(PySide6 `QSettings` INI) | 앱이 쓴 값은 따옴표로 감싸져 `str`로 읽힘. 손으로 고친 `highlight_keywords=a,b`는 **`list`** 로 반환됨 |
+| 테스트 후 운영 데이터 확인 | 저장소 루트 `subtitle_history.db`(12-13 수정본)·`sessions/`(비어 있음)는 변경 없음. B-1(원장 경로) 수정이 유효함. 재현 스크립트와 테스트가 개발 모드 `logs/subtitle.log`에 로그를 추가한 것 외에는 쓰기가 없었다 |
 
 ### 미확인 영역
 
-- `site-drift.yml` 실제 실행(GitHub Actions + 실사이트 네트워크), live contract smoke(실사이트), PyInstaller 빌드·frozen smoke, 트레이 풍선·작업 표시줄 깜빡임의 실GUI目视 확인은 하지 않았다. 하지 않은 것은 했다고 쓰지 않는다.
-- N-1·N-2·E-6·M-4는 이번 배치에 포함되지 않아 감사 범위 밖이다(§8에서 P2 이하 공백으로만 언급된 계획 항목).
-- 이전 감사 영역(Rust 포트·업데이터·재연결)은 이번 변경과 접점이 없어 재감사하지 않았다. 전체 스위트 green으로 회귀 없음을 간접 확인했다.
+- 실사이트 수집, live contract smoke(`RUN_LIVE_SMOKE`), `site-drift.yml`·CI 실제 실행, PyInstaller 빌드와 frozen smoke, 업데이트 helper의 실제 EXE 교체, 트레이 풍선과 작업 표시줄 깜빡임은 실행하지 않았다.
+- 비-Windows 실행(XDG 경로)은 코드만 읽었고 실행하지 않았다.
+- 수 시간 규모의 장시간 수집 부하(대용량 `save_session` 락 점유 시간, 복구 탐색 한도 도달)는 측정하지 않았다. 관련 항목은 §5 Speculative로만 둔다.
+- 파이프라인 코어 의미론은 직전 작업(v16.15.2 P-1~P-3)에서 검증됐고 이번 스위트의 parity 계약 테스트도 통과해 다시 감사하지 않았다. 다만 **이 환경은 ARM64라 Rust 차등 테스트 2건이 skip**됐다(`test_rust_python_parity.py:168·267`, 문서화된 정책상 허용). x64 Rust 경로는 이번에 검증하지 않았다.
+- **QtWebEngine이 없어 브라우저 DOM 기반 Chrome parity 테스트 17건이 skip**됐다(`test_capture_chrome_parity_p1.py`, `test_support/browser_dom.py`). 실제 DOM probe JS 동작은 이번 실행으로 보증되지 않는다. 나머지 skip 2건은 soak 테스트(`KACC_SOAK_SECONDS` 미지정)와 pyright in-process fallback(subprocess 가능 환경이라 생략)이다.
 
 ## 4. Findings
 
-### [ISSUE-001] 알림 이력 이동이 archive flush 엔트리를 찾지 못함
+### [ISSUE-001] 저장 후 되돌리기(undo)하면 변경된 내용이 "저장됨"으로 표시됨
 
-- 위치: `ui/main_window_impl/view_search.py` `_move_to_alert_hit` (목록 순회 `getattr(self, "subtitles", [])`); flush 상한 `core/config_impl/app_config.py` `RUNTIME_SEGMENT_FLUSH_THRESHOLD = 2000`
-- 심각도 및 우선순위: **Medium / P0**. E-1·E-4가 겨냥한 "헤드리스 장시간 수집" 시나리오에서 정확히 그때(2,000개 초과) 이동이 실패한다.
-- 신뢰도: **Confirmed**. 코드 경로가 결정적이다. `_move_to_alert_hit`은 active tail(`self.subtitles`)만 선형 탐색하고, `core/runtime_window.py`의 archive 순회 함수를 쓰지 않는다. 미발견 시 토스트("원본 엔트리를 찾을 수 없습니다")로 끝나며 inline 검색 대체도 없다(계획서 §E-3의 "못 찾으면 인라인 검색으로 대체"가 미실장).
-- 문제 및 발생 조건: 수집이 길어져 segment flush가 일어나면, 그 이전 적중분의 `entry_id`는 active tail에 없다. 칩·다이얼로그에는 남아 있으므로 사용자는 "기록은 있는데 이동은 안 됨"을 본다.
-- 실제 영향: 기능 부분 실패(데이터 유실 아님). 무인 수집의 핵심 동선 "알림 → 창 열기 → 해당 발언"이 장시간 세션에서 끊긴다.
-- 코드·테스트 근거: `view_search.py` 이동 함수 본문; `tests/test_enhancement_phase12.py`는 active tail 내 이동·미발견 토스트만 커버하고 archive 혼합 케이스가 없다.
-- 반증 검토 및 보호 장치: 미발견 시 예외 없이 토스트로 끝나므로 크래시는 없다. 단 active tail에 있으면 정상 동작한다.
-- 호출 관계 및 영향 범위: `_record_alert_hit` ← `_publish_capture_commit` ← preview 처리. `entry_id`는 `clone()`이 보존하므로 tail 내에서는 안정적이다.
-- 권장 수정 방향: `_move_to_alert_hit`에서 tail 미발견 시 `_snapshot_runtime_stream_context` + archive 순회(`_iter_full_session_entries` 계열)로 `entry_id`를 찾아 hydrate 후 `_focus_loaded_session_result`를 호출한다. 못 찾으면 현재처럼 토스트하되, 검색어 텍스트를 인라인 검색창에 채워 주는 대체 동선을 둔다(계획서 원안).
-- 회귀 테스트: tail 10건 + archive segment 1건(임시 manifest) 상태에서 archive 소속 `entry_id`로 이동 호출 → focus가 해당 entry에 걸릴 것. segment 분리 후에도 동일.
+- **위치**: `ui/main_window_impl/runtime_driver.py:299-314` `_store_destructive_undo_snapshot`(스냅샷 시점의 `dirty` 기록), `runtime_driver.py:320-367` `_restore_last_destructive_change`(`:359-362`에서 기록된 dirty로 복원하고 False면 `_clear_session_dirty()`). 저장 완료 경로가 undo를 무효화하지 않는 곳: `ui/main_window_impl/pipeline_messages.py:441-503`(`session_save_done`), `ui/main_window_impl/persistence_session_save.py:451-471`(`_prompt_write_session_snapshot`).
+- **심각도 및 우선순위**: **Medium / P1.** 사용자의 편집 결과가 저장 확인 없이 버려질 수 있는 유일한 경로다. 다만 되돌린 내용은 이전 파일과 DB 계보에 남아 있어 복원할 수 있다.
+- **신뢰도**: **Confirmed.** 재현 스크립트로 확인했다.
+- **문제 및 발생 조건**: ① 세션을 불러오거나 저장해 clean 상태가 된다. ② 파괴적 작업(줄넘김 정리, 병합, 전체/내용 지우기, 일괄 편집)을 한다. 이때 스냅샷에는 `dirty=False`가 기록되고 세션은 dirty가 된다. ③ 세션을 저장한다. `session_save_done`이 dirty를 해제하지만 undo 스냅샷은 남는다. ④ Ctrl+Z를 누른다. 내용은 ② 이전으로 돌아가는데, 스냅샷의 `dirty=False`를 그대로 적용해 `_clear_session_dirty()`가 호출된다. 이제 화면 내용은 마지막 저장본(②의 결과)과 다른데도 dirty가 아니다.
+- **실제 영향**: `_confirm_dirty_session_action`(`persistence_session_deferred.py:81`)이 dirty가 아니라고 보고 바로 진행한다. 그래서 **앱 종료(`runtime_lifecycle_shutdown.py:338`), 세션·DB 불러오기, 복구, 추출 시작, 업데이트 설치에서 저장 확인이 나오지 않는다.** 사용자는 되돌린 상태가 보존됐다고 믿지만, 마지막 저장본·DB 최신 계보는 되돌리기 전 내용이다. `current_db_session_id`·lineage도 저장본 기준으로 남는다.
+- **코드·테스트 근거**: 재현 출력은 `저장 후 dirty: False / undo 스냅샷 유지: True` → `undo 복원 내용: ['원본 1', '원본 2']` → `undo 후 dirty: False`였다. 기존 테스트 `tests/test_ui_ux_plan_20260327.py:630`은 "스냅샷 시점의 dirty를 복원한다"는 현재 동작을 고정할 뿐, 중간에 저장이 낀 경우는 다루지 않는다.
+- **반증 검토 및 보호 장치**: undo 스냅샷을 지우는 곳(`_clear_destructive_undo_state`·`_invalidate_destructive_undo`)을 전수 확인했다. 세션 로드 완료(`pipeline_messages.py:135`), 추출 시작(`runtime_lifecycle_extraction.py:210`), 수집 commit(`pipeline_stream.py:146`, `pipeline_state.py:324·776`), 단건 편집(`view_editing.py:305`), undo 자신(`runtime_driver.py:367`)뿐이고 **저장 완료 경로에는 없다.** 저장 이전에 undo하면(②→④) 스냅샷의 clean 상태가 실제로 맞으므로 문제가 없다. 결함은 "중간 저장" 조건에서만 생긴다. revision 카운터(`_session_revision`)도 undo 시 증가하지 않아 이 상황을 막지 못한다.
+- **호출 관계 및 영향 범위**: `_restore_last_destructive_change` ← Ctrl+Z 단축키·편집 메뉴. 영향은 dirty를 판정하는 모든 확인 흐름(`_run_after_dirty_session_action` 호출 7곳)과 E-4 자동 저장(수집 중에는 undo가 비활성이라 직접 영향은 없음)이다.
+- **권장 수정 방향**: 저장 완료 시점의 revision과 undo 스냅샷의 revision을 비교한다. 가장 단순한 안은 ① undo 복원은 항상 `_mark_session_dirty()`로 처리하고, 스냅샷 이후 저장이 없었을 때만 clean을 복원하는 것이다. 이를 위해 스냅샷에 `saved_revision_at_snapshot`을 기록하고, 복원 시 `_session_saved_revision`이 같을 때만 clean으로 둔다. 대안은 ② 저장 완료(`session_save_done`·동기 저장) 시 undo 스냅샷을 무효화하는 것인데, 사용자가 저장 후 되돌리기를 못 하게 되므로 ①을 권장한다.
+- **회귀 테스트**: clean 로드 → 스냅샷 저장 → `_mark_session_dirty` → `_clear_session_dirty(saved_revision=현재)` → `_restore_last_destructive_change` 순서로 실행했을 때 `_has_dirty_session()`이 True일 것. 저장 없이 undo하면 기존처럼 False일 것(`test_ui_ux_plan_20260327.py:630` 유지).
 
-### [ISSUE-002] 위원회 목록 조회를 UI 스레드에서 DB 락 직결로 수행
+### [ISSUE-002] 수집이 스스로 끝나면 "수집 종료 시 자동 저장"이 실행되지 않음
 
-- 위치: `ui/main_window_impl/database_dialogs_search.py` `_collect_db_search_filters` → `db.list_committee_names()`; 락 `core/database_impl/core.py` `self.lock = threading.RLock()`; `save_session`이 동일 락을 전체 트랜잭션 동안 점유(`core/database_impl/sessions.py`)
-- 심각도 및 우선순위: **Medium / P1**. 저장은 chunk insert라 대용량 세션에서 락 점유 시간이 길어지고, 그 사이 검색 다이얼로그를 열면 UI 스레드가 블로킹된다. E-4 기본 ON 이후 "중지 → 즉시 검색"이 일상 동선이 되어 현실성이上がった.
-- 신뢰도: **Likely**. 코드는 확정적이나(직결 호출 + 전역 저장 락), 실제 프리즈 시간은 세션 크기·디스크에 좌우되어 이 환경에서 재현하지 않았다.
-- 문제 및 발생 조건: 대용량 세션(DB 저장 진행 중)에 검색 다이얼로그를 열면 콤보 채우기가 끝날 때까지 UI가 멈춘다. 메시지 큐 타이머도 함께 멈추므로 진행 표시도 갱신되지 않는다.
-- 실제 영향: 일시적 UI 프리즈(복구 가능, 데이터 영향 없음). 교착은 아니다(RLock + 단방향 대기).
-- 코드·테스트 근거: `_collect_db_search_filters` 본문(try/except는 오류만 처리하고 스레딩은 안 함). 기존에는 UI가 DB에 직접觸らなかった(worker 경유만) — 이번 배치가 첫 직결이다. 관련 테스트는 `_collect_db_search_filters`를 stub 처리하므로 이 경로를 검증하지 않는다.
-- 반증 검토 및 보호 장치: `DISTINCT committee_name`은 인덱스(`idx_sessions_committee`)가 있어 저장과 경합하지 않을 때는 즉시 반환한다. 소규모 세션에서는 체감되지 않는다.
-- 호출 관계 및 영향 범위: 검색 다이얼로그 진입 1회성 호출. DBWorker 큐와는 별개라 request token stale-drop 보호도 받지 않는다.
-- 권장 수정 방향: (a) 다이얼로그를 먼저 띄우고 목록은 `_run_db_task` 비동기로 채운 뒤 콤보에 추가, 또는 (b) 위원회 목록을 DB worker 시작 시 1회 캐시하고 저장 완료 시 무효화. (a)가 기존 stale-drop·busy 패턴과 정합한다.
-- 회귀 테스트: 저장 트랜잭션을 락으로 잡은 fake DB에서 다이얼로그 진입 함수가 1초 안에 반환될 것(비동기 전환 후). 또는 진입 경로가 `_run_db_task`를 거칠 것.
+- **위치**: 제품 코드의 유일한 호출점은 `ui/main_window_impl/runtime_lifecycle_stop.py:122`(사용자 `_stop`)다. 미호출 종료 경로: `ui/main_window_impl/pipeline_messages.py:386-395`(`error`), `:397-433`(`finished`, 재연결 소진 포함), `:613-628`(`subtitle_not_found`). 문서: `README.md:385` "수집 종료 시 세션 자동 저장(기본 ON)".
+- **심각도 및 우선순위**: **Medium / P1.** E-4는 무인·헤드리스 수집을 겨냥한 기능인데, 무인 수집이 가장 자주 끝나는 경로(네트워크 단절 → 재연결 5회 소진, worker 오류)에서 동작하지 않는다.
+- **신뢰도**: **Confirmed.** CodeGraph와 Grep 모두 `_maybe_auto_save_session_on_stop` 호출자를 `_stop` 1곳으로 확인했다. 세 종료 분기 모두 `_finalize_terminal_capture_state` → `_retire_capture_run` → `_reset_ui`로 끝나고 저장 호출이 없다.
+- **문제 및 발생 조건**: 자동 저장 ON 상태에서 수집 중 worker가 `error`, `finished(success=False/True)`, `subtitle_not_found`를 보내 스스로 끝난다.
+- **실제 영향**: 수집분이 `sessions/`·DB에 자동 기록되지 않는다. 세션은 dirty로 남으므로 종료 시 저장 확인이 나오고 5분 백업도 있어 **유실은 아니다.** 그러나 사용자가 자리를 비운 동안 끝난 수집은 DB 검색에 나오지 않는다. `error` 분기는 `QMessageBox.critical` 모달까지 띄워, 사용자가 돌아올 때까지 다른 후속 동작도 없다.
+- **코드·테스트 근거**: `tests/test_enhancement_phase12.py:270-307`, `tests/test_audit_followup_20261212.py:366-402`는 `_maybe_auto_save_session_on_stop`을 직접 호출하는 단위 테스트뿐이다. worker 종료 메시지에서 자동 저장이 트리거되는지 검증하는 테스트는 없다.
+- **반증 검토 및 보호 장치**: `_is_stopping` 중에 들어온 종료 메시지는 멱등 흡수되고 `_stop`이 자동 저장을 맡으므로 중복 저장은 없다. 자동 저장 함수 자체에 `for_app_exit`·dirty·`_session_save_in_progress` 가드가 있어, 종료 경로에서 호출해도 중복 실행이나 빈 세션 저장 위험은 낮다.
+- **호출 관계 및 영향 범위**: worker → `message_queue` → `_handle_message` 종료 분기 3곳. 수정 범위는 이 3곳이다. 앱 종료 중인 경우는 `closeEvent`의 dirty 흐름이 이미 맡고 있다.
+- **권장 수정 방향**: 세 종료 분기의 `_reset_ui()` 직후에 `_maybe_auto_save_session_on_stop(for_app_exit=self._is_exit_in_progress())`를 호출한다. 모달 `QMessageBox.critical`보다 먼저 호출해야 저장이 사용자 응답을 기다리지 않는다. 의도적으로 "사용자 중지에만" 저장하는 설계라면 README·메뉴 문구를 "수집 중지 시"로 고치고 그 결정을 기록한다.
+- **회귀 테스트**: 자동 저장 ON·dirty 상태에서 `_handle_message(win, "finished", {"success": False, "error": "x"})`, `"error"`, `"subtitle_not_found"`를 각각 보내면 `_start_async_session_snapshot_save`가 1회 호출될 것. `_is_stopping=True`에서는 호출되지 않을 것.
 
-### [ISSUE-003] 자동 저장 기본 ON + 보존 정책 없음, 날짜 필터 UTC/KST 9시간 경계
+### [ISSUE-003] DB 히스토리·검색 결과가 UTC 시각을 그대로 표시함 (9시간 차이)
 
-두 건 모두 "운영 데이터가 조용히 늘거나 조용히 빠진다"는 같은 성격이라 하나로 묶는다. 수정은 각각 독립적이다.
+- **위치**: `ui/main_window_impl/database_dialogs_history.py:25` `_format_db_history_item`(`created_at[:19]`), `ui/main_window_impl/database_dialogs_search.py:44` `_format_db_search_item`(`created_at[:10]`). 원천: `core/database_impl/schema.py:23`(`DEFAULT CURRENT_TIMESTAMP`, SQLite UTC). 대조: `core/database_impl/search_stats.py:11-22·66-77`(필터는 KST로 환산).
+- **심각도 및 우선순위**: **Medium / P2.** 모든 세션의 표시 시각이 9시간 이르다. KST 00:00~08:59에 저장한 세션은 날짜까지 전날로 보인다. v16.15.1에서 필터만 KST로 고쳐, 필터와 표시가 서로 모순되는 상태가 됐다.
+- **신뢰도**: **Confirmed.** 임시 DB로 재현했다.
+- **문제 및 발생 조건**: 항상 발생한다. 날짜가 어긋나는 것은 KST 오전 9시 이전에 저장한 세션이다(오전 회의는 이 구간에 흔히 시작한다).
+- **실제 영향**: 사용자가 히스토리에서 세션을 시각으로 식별할 때 틀린 정보를 본다. 예를 들어 "12-14 08:30 본회의"가 `[2026-12-13 23:30:00]`으로 보인다. 날짜 필터 `2026-12-14`로 검색하면 결과 줄이 `[2026-12-13]`로 표시돼 필터가 고장 난 것처럼 보인다. 데이터 자체는 정확하다.
+- **코드·테스트 근거**: 재현 출력은 `로컬 시각: 2026-12-14 21:12:11` / `DB created_at: 2026-12-14 12:12:11` / `히스토리 표시: [최신] [2026-12-14 12:12:11] 본회의 …`였다. `tests/test_ui_ux_plan_20260327.py:894`는 계보 배지만 검증하고 시간대는 검증하지 않는다.
+- **반증 검토 및 보호 장치**: 정렬(`ORDER BY created_at`)과 계보 비교는 같은 UTC 문자열끼리라 정확하다. 결함은 표시 계층에만 있다. 세션 JSON의 `created`는 로컬 `datetime.now().isoformat()`이라 이 문제가 없다.
+- **호출 관계 및 영향 범위**: 히스토리 다이얼로그 목록, 추가 로드, 삭제 후 갱신, 검색 결과·더 보기. DB 계층은 바꿀 필요가 없다.
+- **권장 수정 방향**: 표시 함수 2곳에 공용 helper(`utc_db_text → KST 문자열`)를 하나 두고 변환한다. `search_stats.py`의 `_KST`와 같은 정의를 재사용한다. DB 값은 UTC로 유지한다(기존 행·필터와의 호환을 위해 저장 형식은 바꾸지 않는다).
+- **회귀 테스트**: `created_at="2026-12-13 23:30:00"` 행을 입력하면 히스토리 표시에 `2026-12-14 08:30:00`이, 검색 표시에 `[2026-12-14]`가 나올 것. 빈 값이나 형식 오류는 원문을 그대로 표시할 것.
 
-**(a) 자동 저장 보존 정책 없음**
-- 위치: `ui/main_window_impl/persistence_session_save.py` `_maybe_auto_save_session_on_stop`; 저장소 `Config.SESSION_DIR`; 백업만 상한(`MAX_BACKUP_COUNT`), 세션 JSON 무제한
-- 심각도 및 우선순위: **Medium / P1**. 기본 ON이라 매 중지마다 JSON 1개 + DB 행 1개가 쌓인다. 장시간 세션은 수 MB 단위다.
-- 신뢰도: **Likely**. 증가 자체는 코드상 확정, 체감 시점은 사용 빈도에 좌우.
-- 실제 영향: 디스크·DB 증가(수동 삭제 가능). `PROJECT_ENHANCEMENT_PLAN.md` §8이 "DB 용량 관리"를 보류 항목으로 남긴 것과 정합한다.
-- 권장 수정 방향: `sessions/` 자동 저장분에 한해 개수·용량 상한(예: 최근 N개 유지, 초과분은 DB 행 유지·JSON만 정리 — 단 lineage 최신성 계약과 충돌 검토) 또는 설정 화면에 현재 사용량 표시. 기본 ON 유지가 사용자 결정이므로 끄는 것이 아니라 상한이 정답이다.
-- 회귀 테스트: 자동 저장 N회 연속 호출 후 `sessions/` 파일 수가 상한 이하일 것(DB 행은 유지될 것).
+### [ISSUE-004] 자동 저장 보존 정리가 저장 성공 전에 실행되고, 덮어쓴 파일도 정리 대상에 남음
 
-**(b) 날짜 필터가 UTC `created_at`와 KST 입력일을 비교**
-- 위치: `core/database_impl/search_stats.py` (`substr(sess.created_at, 1, 10) >= ?`); `created_at DEFAULT CURRENT_TIMESTAMP`(`core/database_impl/schema.py`, SQLite UTC)
-- 심각도 및 우선순위: **Medium / P2**. KST 자정~09시 수집분은 UTC 전날짜로 기록되어 같은 날 조회에서 누락된다.
-- 신뢰도: **Likely**. 스키마·SQL은 확정, 한국 시간대 사용자를 전제한다(국내 전용 앱이므로 전제가 강함).
-- 실제 영향: 조회 누락(데이터 유실 아님). `date_from == date_to == 오늘` 같은 당일 조회에서 재현율이 가장 뚜렷하다.
-- 권장 수정 방향: 비교 기준을 문서화하고 KST로 통일한다. 예: `datetime(created_at, '+9 hours')` 비교, 또는 입력일을 UTC 범위로 환산. FTS·literal 양 분기에 동일 적용(이미 `extra_sql` 공유라 1곳 수정이다).
-- 회귀 테스트: KST 2026-12-12 00:30에相当하는 UTC created_at 행을 넣고 `date_from=date_to="2026-12-12"` 검색 → 1건일 것.
+- **위치**: `ui/main_window_impl/persistence_session_save.py:195-223` `_prune_old_auto_saved_sessions`, 호출 순서 `:263`(정리) → `:272`(저장 시작).
+- **심각도 및 우선순위**: **Low / P3.**
+- **신뢰도**: **Confirmed.** 코드 순서상 확정이다. 덮어쓰기 시나리오는 사용자의 명시적 선택이 필요하다.
+- **문제 및 발생 조건**: (a) 저장 시작이 거부되거나(종료 중) 백그라운드 저장이 실패해도(디스크 부족 등) 가장 오래된 자동 저장 JSON은 이미 삭제된 뒤다. (b) 사용자가 수동 "세션 저장"에서 기존 자동 저장 파일을 골라 덮어쓰면, 그 경로가 원장에 남아 있어 30회 뒤 자동 정리로 삭제된다.
+- **실제 영향**: JSON만 지워지고, 같은 내용의 DB 행은 유지되므로(`save_session`은 JSON과 함께 DB에 기록) DB 히스토리에서 복원할 수 있다. (b)는 DB 저장이 실패한 경우(`db_available=False`)에만 실제 유실이 된다.
+- **반증 검토 및 보호 장치**: 정리 대상은 원장에 있고 `SESSION_DIR` 바로 아래에 있는 파일로 한정된다(`_in_scope`). 저장소 밖 경로는 건드리지 않는다. 원장 경로도 B-1에서 저장소 재지정을 따라가도록 고쳐졌다(이번 테스트 후 저장소 루트 `sessions/`가 비어 있음을 확인).
+- **권장 수정 방향**: 정리를 `session_save_done`(저장 성공) 처리로 옮기고, 성공한 경로만 원장에 추가한다. 수동 저장 경로가 원장에 있으면 원장에서 뺀다(사용자가 소유권을 가져간 것으로 본다).
+- **회귀 테스트**: 원장 30개 상태에서 저장 시작이 거부되면 파일 30개가 그대로일 것. 원장에 있는 경로로 수동 저장하면 원장에서 빠질 것.
 
-### [ISSUE-004] 세션 교체·병합·hydrate·리플로우에서 적중 이력 미초기화
+### [ISSUE-005] portable `settings.ini`의 키워드 값을 손으로 고치면 시작할 때마다 오류로 종료됨
 
-- 위치: `ui/main_window_impl/view_search.py` `_clear_alert_history` 호출점 2곳(`runtime_lifecycle_extraction.py:186`, `view_editing.py:178`) vs 미호출 4곳(`pipeline_messages.py:130` 세션 로드, `database_dialogs_stats_merge.py:148` 병합, `persistence_runtime_hydration.py:88` hydrate, `pipeline_messages.py:581` 리플로우 적용)
-- 심각도 및 우선순위: **Low / P2**. stale `entry_id`는 `_move_to_alert_hit`에서 토스트로 끝나므로害は 토스트 1회에 그친다.
-- 신뢰도: **Confirmed**. 호출점 전수 대조로 확정했다(undo 복원은 `clone()`이 ID를 보존하므로 제외 — `core/models.py:149`).
-- 문제 및 발생 조건: 다른 세션을 불러오거나 병합한 뒤 예전 칩 숫자가 그대로 남고, 항목 선택 시 "원본을 찾을 수 없습니다"가 뜬다.
-- 권장 수정 방향: `_replace_subtitles_and_refresh` 진입점에 `_clear_alert_history()`를 1곳에서 호출(4곳 개별 수정 불필요). 단 undo 복원처럼 ID가 보존되는 경우는 칩이 깜빡일 수 있어, 호출부에 `keep_history_from_subtitles` 같은 플래그가 있으면 그 값을 존중한다.
-- 회귀 테스트: 세션 로드 완료 후 칩이 숨김(`🔔` 미표시)·이력 0건일 것. undo 복원 후에는 이력이 유지될 것(ID 보존 케이스).
-
-### [ISSUE-005] 자동 저장 완료가 중지 요약 상태를 덮어씀
-
-- 위치: `ui/main_window_impl/runtime_lifecycle_stop.py`(`_reset_ui` → 자동 저장 비동기 시작 → 중지 요약 표시) + `pipeline_messages.py:462-473`(`session_save_done`이 "세션 저장 완료"로 상태를 덮음)
-- 심각도 및 우선순위: **Low / P3**. 정보 손실이 아니라 표시 순서 문제다.
-- 신뢰도: **Confirmed**. 호출 순서상 확정적이다.
-- 문제 및 발생 조건: E-4 ON 상태에서 중지하면 "⏹ 중지됨 — N문장·M자·HH:MM:SS"가 잠시 보였다가 "세션 저장 완료 (…개, DB 저장 포함)"으로 바뀐다. 수집 요약(문장 수·소요 시간)은 상태바에서 사라진다.
-- 권장 수정 방향: 자동 저장 완료 토스트에 중지 요약을 함께 싣거나(`f"세션 저장 완료 — {summary}"`), 저장 완료 시 상태는 유지하고 토스트만 띄운다.
-- 회귀 테스트: fake 저장 완료 후 상태바 텍스트에 중지 요약(또는 문장 수)이 남아 있을 것.
-
-### [ISSUE-006] 자동 저장 파일명이 스마트 파일명 규칙 미준수
-
-- 위치: `ui/main_window_impl/persistence_session_save.py` `_maybe_auto_save_session_on_stop` (`세션_%f.json` 고정)
-- 심각도 및 우선순위: **Low / P3**. 동작 이상 없음.
-- 신뢰도: **Confirmed**. 계획서(E-4 구현 방향 2항)는 `_generate_smart_filename("json")` + `next_available_path`를 명시했으나 실장은 타임스탬프명이다(충돌 방지는 `next_available_path`로 유지됨).
-- 권장 수정 방향: 계획대로 위원회명 포함 스마트 파일명으로 교체하거나, 타임스탬프명을 의도적 선택으로 plan에 기록한다(둘 중 하나 — 현재는 계획과 코드가 어긋나 있다).
-- 회귀 테스트: 명명 규칙을 어느 쪽으로 정하든 파일명 형식을 고정하는 테스트 1건.
-
-### [ISSUE-007] drift 워크플로 실패 시 live smoke 스킵 + 차단 시 매주 실패
-
-- 위치: `.github/workflows/site-drift.yml` (live smoke 단계에 `if:` 없음 → 앞 단계 실패 시 스킵; 헤더 주석에 차단 가능성 자인)
-- 심각도 및 우선순위: **Low / P3**. 운영 관측용 워크플로라 제품 영향은 없다.
-- 신뢰도: **Confirmed**(yaml 조건 해석). 차단 시나리오는 미실행이므로 Likely로 분리한다.
-- 권장 수정 방향: live smoke에 `if: always()` + 실패해도 job 결론을 흐리지 않는 분리(별도 job)를 검토한다. drift 리포트 artifact 업로드는 이미 `always()`라 유지된다.
-- 회귀 테스트: 워크플로 정적 계약 테스트에 "smoke 단계 조건" ожида치를 추가한다(현재 `test_enhancement_phase12.py`는 존재·strict 플래그만 고정).
-
-### [ISSUE-008] README 비교표·저장형식 섹션에 CSV 누락
-
-- 위치: `README.md:52`(데스크톱 열: CSV 없음), `README.md:72`(저장 형식 나열에 CSV 없음). 첫 줄 문장(5행)은 CSV 포함으로 갱신됨.
-- 심각도 및 우선순위: **Low / P3**.
-- 신뢰도: **Confirmed**.
-- 권장 수정 방향: 두 곳에 CSV 추가(1줄씩). `test_update_documentation.py`에 형식 목록 정합 assertion을 넣으면 재발을 막는다.
-- 회귀 테스트: `README` 비교표 데스크톱 열에 `_save_csv` 존재 시 "CSV" 포함 같은 간접 계약, 또는 단순 문자열 포함.
+- **위치**: `ui/main_window_impl/runtime_state.py:117-139`(`self.settings.value("highlight_keywords", "")`·`"alert_keywords"`를 `type` 없이 읽은 뒤 `.split(",")`).
+- **심각도 및 우선순위**: **Low / P3.**
+- **신뢰도**: **Confirmed.** PySide6로 재현했다.
+- **문제 및 발생 조건**: portable 모드(`settings.ini`)에서 사용자가 `highlight_keywords=특검,예산`처럼 따옴표 없이 값을 고친다. Qt INI 파서는 따옴표 없는 쉼표 값을 `list`로 반환하고, 그러면 `.split`에서 `AttributeError`가 난다. 앱이 직접 쓴 값은 따옴표로 감싸져(`"특검,예산"`) 문제가 없다.
+- **실제 영향**: `MainWindow()` 생성이 실패한다. `main()`의 최상위 `except`(`국회의사중계 자막.py:510-516`)가 "프로그램 실행 중 오류 발생: 'list' object has no attribute 'split'"를 띄우고 종료한다. INI를 고치거나 지우기 전까지 매번 재발한다.
+- **반증 검토 및 보호 장치**: 레거시 키 `keywords`(`:119`)와 `layout.py:280`은 `type=str`을 쓴다. 레지스트리(비-portable)에서는 문자열로 저장돼 재현되지 않는다.
+- **권장 수정 방향**: 두 값을 읽을 때 `list`면 `",".join`, 그 밖의 값은 `str()`로 정규화하는 작은 helper를 둔다. 다른 `type=bool/int` 설정은 Qt 변환이 실패하면 기본값을 돌려주므로 이번 범위에 들지 않는다.
+- **회귀 테스트**: INI에 `highlight_keywords=a,b`(따옴표 없음)를 두고 설정 로드 함수를 호출하면 `keywords == ["a", "b"]`이고 예외가 없을 것.
 
 ## 5. Potential Functional Gaps
 
 ### 확인된 공백 (Confirmed)
 
-- **G-1. archive 소속 적중 이력 이동 불가.** ISSUE-001과 동일 건. 계획서 E-3의 "못 찾으면 인라인 검색으로 대체"도 미실장이라 대체 동선 자체가 없다.
+- **G-1. 방송 종료·장시간 무자막 감지 없음.** `xstat`은 생중계 선택에만 쓰이고, 수집 중 방송이 끝났거나 N분 동안 자막이 없는 상황을 감지해 종료하거나 알리는 로직이 없다(`idle` 문자열은 연결 상태 라벨뿐). 무인 수집에서는 사용자가 멈출 때까지 수집이 계속되고, ISSUE-002를 고쳐도 "방송 종료 → 자동 저장"으로 이어지지 않는다. 무인 수집이 제품 목표(E-1·E-4)인 만큼 가장 큰 기능 공백이다.
+- **G-2. worker 종료 시 자동 저장 없음.** ISSUE-002와 같은 건이다.
 
 ### 가능성 높은 공백 (Likely)
 
-- **G-2. 대용량 저장 중 검색 진입 프리즈.** ISSUE-002와 동일 건.
-- **G-3. 당일(KST) 조회 누락.** ISSUE-003(b)와 동일 건.
-- **G-4. 자동 저장본의 보존 상한 부재.** ISSUE-003(a)와 동일 건.
+- **G-3. undo와 저장 상태 연동 부재.** ISSUE-001의 일반화다. undo·redo 모델이 revision 체계와 분리돼 있어, 앞으로 redo나 다단계 undo를 넣으면 같은 문제가 커진다.
 
-### 검증 필요 가설 (Speculative — 미확인, 재현 필요)
+### 검증 필요 가설 (Speculative — 확인된 버그 아님)
 
-- **G-5. 트레이 풍선 미지원 환경에서의 무음 실패.** `QSystemTrayIcon.isSystemTrayAvailable()` False면 조용히 return한다(토스트도 창이 숨겨져 보이지 않음). Windows 실사용 환경에서는 사실상 발생하지 않으나, 원격 데스크톱·가상 디스플레이 조합에서 검증된 바 없다. 실기기 확인 전까지 심각도를 매기지 않는다.
-- **G-6. `_alert_tray_last_shown`의 단조 시계 역행.** `time.monotonic()`은 NTP 조정과 무관해 역행 가설 자체가 성립하지 않는다 — 기각 기록용으로 남긴다.
-- **G-7. 수식 방어(`'`)가 붙은 셀의 재검색 불일치.** CSV로 내보낸 `'=SUM...`을 다시 자막으로 불러오는 경로는 없으므로(단방향 export) 문제없음으로 판단한다. 기각 기록용으로 남긴다.
+- **S-1. 복구 후보 탐색이 한도 하나만 넘어도 전체 실패.** `discover_recovery_candidates`는 runtime 디렉터리 순회 1만 경로(`paths`)나 총 256MB(`total_bytes`)를 넘으면 예외를 던지고, 호출부는 "복구 후보 검색 실패" 토스트만 띄운다(`persistence_session_recovery.py:147·183`). 그 시점까지 찾은 유효 후보도 버려진다. 다만 archive는 최근 3개·7일 보존 정책(`persistence_runtime_archive.py:436-445`)으로 정리되므로 실제 도달 가능성은 측정하지 않으면 판단할 수 없다. 장시간 세션 3개와 백업 상한을 기준으로 파일 수와 바이트를 한 번 계산해 보기를 권장한다.
+- **S-2. `iter_session_subtitles`가 generator 안에서 DB `RLock`을 쥔 채 yield함.** DB 세션 로드 중에는 DBWorker 스레드가 락을 소비 루프 전체 동안 점유한다(`sessions.py:94-109`). 예산 초과나 취소 예외가 나도 CPython 참조 해제로 같은 스레드에서 generator가 닫혀 락이 풀리는 것으로 보이지만, `holder["error"]`처럼 예외 객체를 오래 보관하는 경로와 겹치면 해제가 늦어질 수 있다. 현재 이 iterator는 비동기 `_run_db_task`(holder 없음)에서만 쓰여 실제 문제는 확인하지 못했다. 소비 루프를 락 밖으로 빼는(배치 단위 fetch 후 락 해제) 구조 개선 후보로만 기록한다.
+- **S-3. 대용량 `save_session` 동안 다른 DB 작업 대기.** `save_session`은 전체 트랜잭션 동안 `RLock`을 쥐고, 그 안에서 runtime segment 파일을 읽는다. 모든 DB 작업이 DBWorker 하나로 직렬화돼 있어 UI 프리즈는 아니지만(위원회 목록도 v16.15.1에서 비동기화됨), 저장 중에 연 검색·히스토리는 대기한다. 체감 시간은 측정하지 않았다.
+
+### 기각한 가설 (기록용)
+
+- 제어 큐 포화로 `db_task_result`가 유실되어 `_db_tasks_inflight`가 영구 잠김 → `db_task_result/error`는 task별 coalescing 키로 보존된다(`pipeline_queue.py:546-581`). 기각.
+- 업데이트 교체 중 크래시로 EXE 소실 → 다음 실행에서 `_recover_interrupted_replacement`가 복원하고, helper 옆에 `.cmd` 복구 런처가 미리 생성된다. smoke 실패·타임아웃도 롤백된다. 기각.
+- 테스트가 운영 DB나 세션 원장을 덮어씀 → 이번 실행 후 저장소 루트 DB 수정 시각과 `sessions/`가 그대로였다. 기각(B-1 수정 유효).
 
 ## 6. Documentation Mismatches
 
 | # | 문서 | 코드 현실 | 판단 |
 |---|---|---|---|
-| D-1 | `README.md:52` 데스크톱 내보내기 열에 CSV 없음, `:72` 저장 형식에 CSV 없음 | `_save_csv`·메뉴 실장됨 | 불일치 (ISSUE-008) |
-| D-2 | 계획서 E-4 "스마트 파일명 + next_available" | 실장은 `세션_%f.json` + `next_available` | 계획-코드 불일치 (ISSUE-006) |
-| D-3 | 계획서 E-3 "못 찾으면 인라인 검색으로 대체" | 대체 없음, 토스트 종료 | 계획-코드 불일치 (ISSUE-001의 일부) |
-| D-4 | `AGENTS.md` §5 메서드 표에 신규 메서드(`_save_csv`·`_maybe_auto_save_session_on_stop`·`_execute_db_search` 등) 없음 | 표는 기존 항목 유지, 신규분 미반영 | 경미한 누락. 표가網羅를標榜하지 않으므로 Low로도 보고하지 않음(기록만) |
-| D-5 | 구 버전 표기 잔재 | `16.14.20`은 `CHANGELOG.md` 이력·`PROJECT_ENHANCEMENT_PLAN.md` 기준점에만 남고, 코드·spec·README·AGENTS 현행 표기는 전부 16.15.0 (`Config.VERSION` 실측 확인) | 불일치 아님. 이력 보존은 의도적이다 |
+| D-1 | `AGENTS.md:291` "주 1회 사이트 드리프트 워크플로", `docs/REMAINING_WORK_HANDOFF.md:24` "주 1회", 직전 `PROJECT_AUDIT.md`의 "주간 계약 점검" | working tree의 `.github/workflows/site-drift.yml`은 `schedule`을 제거하고 `workflow_dispatch`만 남김(미커밋) | 불일치. 해당 변경을 커밋할 때 AGENTS §6을 "수동 실행 전용(업무시간)"으로 고쳐야 한다. `CHANGELOG.md:30`은 v16.15.0 당시 기록이라 이력으로 유지하되, 다음 버전 항목에 변경을 적는다 |
+| D-2 | `README.md:385` "수집 종료 시 세션 자동 저장" | 사용자 중지에만 동작 | 불일치(ISSUE-002) |
+| D-3 | `AGENTS.md:10-2` "모든 세션 mutation은 `_session_revision`을 증가시킨다" | undo 복원은 revision을 올리지 않고 dirty를 스냅샷 값으로 되돌림 | 불일치(ISSUE-001의 근거) |
+| D-4 | `AGENTS.md:273` "전체 pytest 853 passed" | 이번 실행 853 passed·21 skipped | 일치 |
+| D-5 | `README.md` 첫 줄 v16.15.2, `AGENTS.md` §1·§6 v16.15.2 | 일치 | 일치 |
 
 ## 7. Recommended Fix Plan
 
-### 즉시 수정 (반나절~1일, ISSUE-001·004 — 무인 동선의 정면 결함)
+### 즉시 수정 (각 반나절 이하)
 
-1. **ISSUE-001**: `_move_to_alert_hit` archive 탐색 + 인라인 검색 대체. `tests/test_enhancement_phase12.py`에 archive 혼합 케이스 추가. 예상: 순수 함수 재사용이라 작음.
-2. **ISSUE-004**: `_replace_subtitles_and_refresh` 진입 1곳에서 이력 초기화(undo ID 보존 케이스 플래그 존중). 회귀 2건(로드 초기화·undo 유지).
+1. **ISSUE-001** undo 복원 시 dirty 판정을 저장 revision 기준으로 바꾸기. 난이도 낮음(스냅샷에 필드 1개, 복원 분기 1곳). 회귀 테스트 2건.
+2. **ISSUE-002** 종료 분기 3곳에서 자동 저장 호출. 모달보다 앞에 둔다. 난이도 낮음. 회귀 테스트 3건과 `_is_stopping` 비호출 1건. 의도된 설계라면 README 문구만 수정한다.
 
-### 안정성 개선 (1~3일, ISSUE-002·003)
+### 안정성 개선 (1일 이내)
 
-3. **ISSUE-002**: 위원회 목록 비동기화(다이얼로그 선행 표시 + `_run_db_task` 채움). 회귀: 락 점유 중 진입 즉시 반환.
-4. **ISSUE-003(a)**: 자동 저장본 보존 상한 + 사용량 표시. 회귀: 상한 테스트.
-5. **ISSUE-003(b)**: 날짜 비교 KST 통일(`datetime(..., '+9 hours')` 또는 UTC 환산). 회귀: 자정 경계 케이스. FTS·literal 공유 1곳이라 수정은 작다.
+3. **ISSUE-003** 표시 계층 UTC→KST 변환 helper. 난이도 낮음. 1·2와 독립적이다.
+4. **ISSUE-004** 보존 정리를 저장 성공 이후로 옮기고 수동 저장 시 원장에서 제외. 난이도 낮음. ISSUE-002 이후에 하면 자동 저장 경로가 늘어난 상태에서 함께 검증할 수 있다.
+5. **ISSUE-005** INI 키워드 값 정규화. 난이도 매우 낮음.
+6. **D-1** 미커밋 drift 워크플로 변경을 커밋할 때 AGENTS §6과 핸드오프 문구를 함께 갱신.
 
-### 구조·문서 정리 (반나절, ISSUE-005~008)
+### 구조 개선 (계획 필요)
 
-6. **ISSUE-005**: 저장 완료 메시지에 중지 요약 병합.
-7. **ISSUE-006**: 파일명 규칙 결정 후 plan·코드 일치화 + 형식 테스트.
-8. **ISSUE-007**: smoke 단계 조건 정리 + 워크플로 계약 테스트 보강.
-9. **ISSUE-008**: README 2곳에 CSV 추가 + 형식 목록 정합 테스트.
+7. **G-1** 방송 종료·무자막 N분 감지 → 상태 알림, 선택적 자동 중지(→ 자동 저장). live_list `xstat` 폴링이나 commit 간격 감시 중 하나를 고른다. Chrome 확장과의 parity 계약 영향도 검토해야 한다. 난이도 중간.
+8. **S-1·S-2** 복구 탐색 부분 결과 반환, DB generator 락 범위 축소. 측정 후 판단한다.
 
-의존 순서: 1→2→(3·4·5)→(6·7·8). 1·2는 서로 독립. 5의 날짜 수정은 3과 무관하게 먼저 가도 된다.
+의존 순서: 1·2·3·5는 서로 독립이다. 4는 2 이후. 7은 2 이후(종료 경로에서 자동 저장이 동작해야 의미가 있음).
 
 ## 8. Test Recommendations
 
-- **단위**: `_build_db_search_snippet` 경계(0자·100자 초과·대소문자), `_is_valid_search_date` (이미 있음 — 유지), `_sanitize_csv_cell` 전체 접두 집합(있음 — 유지), 쿨다운 경계(있음 — 유지).
-- **통합**: 자동 저장 fake run → `sessions/` JSON + DB 행 + dirty 해제 전 과정(현재는 `_start_async…`를 stub하므로 실제 기록 경로 미검증 — 실기록 통합 테스트 추가 권장). archive 혼합 이동(ISSUE-001 회귀). 락 점유 중 검색 진입(ISSUE-002 회귀). KST 자정 경계(ISSUE-003 회귀).
-- **E2E**: "수집(소규모 fake worker) → 중지 → 자동 저장 → DB 검색 조건 조회" 1건. 계획서 Phase 2 완료 판단 기준과 일치하며 현재 없다.
-- **동시성**: 저장 트랜잭션 중 `list_committee_names` 직결 호출의 블로킹 시간 측정(실DB·대용량 세션). DBWorker 직렬화와 UI 직결의 상호작용이 처음이므로 1회 측정 권장.
-- **플랫폼**: 트레이 풍선·작업 표시줄 alert는 Windows 실기기에서 1회目视 확인(자동화 불가 영역). ARM64에서는 Rust skip 경로가 그대로인지(기존 테스트가 커버).
-- **불안정 테스트**: 이번 실행에서 flaky는 관찰되지 않았다(전체 1회 + 부분 다회). 타이밍 게이트는 합성 시계라 결정적이다.
+- **단위**: undo–저장–undo 순서의 dirty 판정(ISSUE-001), UTC→KST 표시 변환 경계(23:30 UTC, 빈 값, 형식 오류)(ISSUE-003), INI 리스트 값 정규화(ISSUE-005), 보존 정리 시점(ISSUE-004).
+- **통합**: `_handle_message` 종료 메시지 3종 → 자동 저장 트리거 → 실제 `atomic_write_json_stream`과 임시 DB `save_session`까지 기록되는지(현재 자동 저장 테스트는 모두 `_start_async_session_snapshot_save`를 stub한다). 임시 저장소에서 "수집(fake worker) → 재연결 소진 → 자동 저장 → DB 히스토리 표시 시각" 1건.
+- **E2E**: 실사이트 smoke는 `RUN_LIVE_SMOKE=1`로 업무시간에 수동 실행한다(schedule 제거 결정과 일치). 방송 종료 감지(G-1)를 구현하면 종료된 방송 URL로 수집을 시작해 상태 알림을 확인하는 수동 체크리스트 항목을 추가한다.
+- **동시성**: 대용량 세션(수만 행) `save_session` 진행 중 검색 요청의 대기 시간 측정(S-3). DB 로드 취소 직후 다른 스레드의 DB 접근이 막히지 않는지 확인(S-2).
+- **플랫폼**: portable INI 왕복(앱 저장 → 수동 편집 → 로드). 비-Windows XDG 경로 smoke는 CI 매트릭스(`ci.yml`에 3.10·3.15 job 존재)에서 storage preflight가 도는지 확인.
+- **불안정 테스트**: 전체 스위트를 2회 실행했고 두 번 모두 853 passed였다. flaky는 관찰되지 않았다.
+- **skip 의존 영역**: skip 21건 중 17건이 QtWebEngine 부재로 인한 DOM parity 테스트다. 이 영역은 QtWebEngine이 설치된 x64 CI job에서 실제로 실행되는지(skip 0건인지) 한 번 확인할 것을 권장한다. 확인 전까지는 "CI green"이 DOM probe 회귀를 보증한다고 보면 안 된다.
 
 ## 9. Final Assessment
 
 | 축 | 평가 | 근거 |
 |---|---|---|
-| 기능 정확성 | 양호 | 신규 16건 포함 전체 829 passed. FTS 실DB 대조에서 `latest_only`·위원회 필터가 기대대로 동작. 스니펫·CSV 라운드트립·쿨다운·자동 저장 분기 전부 테스트로 고정됨 |
-| 안정성 | 조건부 양호 | 크래시 경로는 없음(전 경로 try/except 또는 토스트 종료). 단 대용량 저장 중 검색 진입 프리즈(ISSUE-002)가 현실적이다 |
-| 데이터 무결성 | 양호 | 원자 저장·operation ID·마이그레이션 backfill(`legacy-<id>`·COALESCE) 확인. 자동 저장도 수동과 동일 스트리밍 경로라 archive 유실 없음(추적 반증) |
-| 오류 복구 | 양호 | 저장 실패 토스트·dirty 유지·재시도 가능. `for_app_exit` 제외로 종료 프롬프트와 충돌 없음 |
-| 호환성 | 양호 | Python 3.10~3.15 매트릭스 유지(`datetime.UTC` 미사용 등). spec 기본값·README·AGENTS·CHANGELOG 버전 일치 실측 |
-| 테스트 신뢰도 | 양호 | 프로젝트 게이트(pyright 0 + pytest) 전부 통과. 단 폼 다이얼로그 실물·실GUI·실사이트·빌드는 미실행이라 그 영역은 무보증이다 |
+| 기능 정확성 | 양호 | 853 passed. 파이프라인·내보내기·DB 검색 필터·계보 처리가 테스트로 고정돼 있다. 표시 시간대(ISSUE-003)만 일관되게 틀렸다 |
+| 안정성 | 양호 | 큐 포화 coalescing·overflow 보존, DBWorker 직렬화, 종료 대기·escalation, 업데이트 롤백이 코드로 확인됐다. 시작 실패는 수기 INI 편집 조건에서만 발생(ISSUE-005) |
+| 데이터 무결성 | 조건부 양호 | 원자 저장, operation ID 멱등, revision 기반 dirty 해제, 손상 항목 격리가 있다. 단 undo 경로가 revision 체계를 우회한다(ISSUE-001) |
+| 오류 복구 | 양호, 무인 시나리오 공백 | 복구 후보 선택, runtime archive, 업데이트 복구 런처가 있다. worker 자체 종료 시 자동 저장 없음(ISSUE-002), 방송 종료 감지 없음(G-1) |
+| 호환성 | 양호 | Windows 경로·대소문자 정규화(`canonical_path_key`), 3모드 저장소, Python 3.10/3.15 CI, ARM64 Rust fallback이 있다. portable INI 수기 편집만 취약 |
+| 테스트 신뢰도 | 양호 | 게이트(pytest 853 passed + pyright 0 errors)가 통과한다. 자동 저장·종료 경로는 stub 위주라 통합 검증이 비어 있다. 이 환경(ARM64, QtWebEngine 없음)에서는 Rust 차등과 DOM parity가 skip됐고, 실사이트·빌드·GUI는 이번에 실행하지 않았다 |
 
-**가장 먼저 수정할 문제 3개:** ① ISSUE-001 archive 이동 (무인 시나리오 정면, P0), ② ISSUE-002 위원회 목록 비동기화 (E-4 ON 이후 일상 동선, P1), ③ ISSUE-003(a) 자동 저장 보존 상한 (기본 ON의 누적 비용, P1).
+**가장 먼저 수정할 문제 3개:**
+1. **ISSUE-001** 저장 후 undo의 dirty 오판. 저장 확인 없이 사용자 편집이 버려질 수 있는 유일한 경로다.
+2. **ISSUE-002** worker 종료 경로의 자동 저장 누락. 무인 수집 기능의 정면 공백이고, G-1의 전제다.
+3. **ISSUE-003** DB 표시 UTC 9시간 차이. 모든 사용자에게 항상 보이고, 직전 KST 필터 수정과 모순된다.

@@ -42,6 +42,13 @@ def qt_window(tmp_path, monkeypatch):
     monkeypatch.setattr(MainWindow, "_prompt_session_recovery_if_available", lambda self: None)
     monkeypatch.setattr(MainWindow, "_notify_pending_update_result", lambda self: None)
     win = cast(Any, MainWindow)()
+    # E-4 수집 종료 자동 저장은 전용 회귀 테스트가 커버한다
+    # (test_audit_followup_20261212·20261214, test_enhancement_phase12).
+    # 이 fixture를 쓰는 구 real-Qt 테스트는 파이프라인 격리를 유지하려고 끈다.
+    # 켜 두면 finished/error 분기가 실제 비동기 저장을 시작하고,
+    # teardown close()가 처리하는 낡은 revision의 session_save_done이
+    # dirty를 되살려 종료 확인 모달에서 영원히 멈춘다.
+    win.auto_save_session_on_stop = False
     notices: list[tuple] = []
     win._show_toast = lambda *args, **_kwargs: notices.append(args)
     win.audit_notices = notices

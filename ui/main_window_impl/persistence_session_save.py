@@ -222,6 +222,31 @@ class MainWindowPersistenceSessionSaveMixin(MainWindowHost):
                     logger.debug("자동 저장본 정리 실패: %s", old, exc_info=True)
             self._write_auto_save_ledger(in_scope[len(overflow):] + [new_path])
 
+    def _record_auto_saved_session(self, path: str) -> None:
+            """자동 저장이 성공한 뒤에만 원장에 올리고 보존 상한을 적용한다."""
+            try:
+                self._prune_old_auto_saved_sessions(str(path))
+            except Exception:
+                logger.debug("자동 저장 원장 갱신 실패", exc_info=True)
+
+    def _forget_auto_save_ledger_path(self, path: str) -> None:
+            """사용자가 직접 저장한 경로는 자동 정리 대상에서 뺀다(소유권 이전)."""
+            try:
+                target_key = canonical_path_key(path)
+            except Exception:
+                return
+            ledger = self._read_auto_save_ledger()
+            kept = []
+            for item in ledger:
+                try:
+                    if canonical_path_key(item) == target_key:
+                        continue
+                except Exception:
+                    pass
+                kept.append(item)
+            if len(kept) != len(ledger):
+                self._write_auto_save_ledger(kept)
+
     def _maybe_auto_save_session_on_stop(self, for_app_exit: bool) -> None:
         """수집 종료 시 세션 자동 저장 (E-4, 옵션·기본 ON).
 
@@ -260,7 +285,6 @@ class MainWindowPersistenceSessionSaveMixin(MainWindowHost):
         except Exception:
             logger.debug("자동 저장 경로 준비 실패", exc_info=True)
             return
-        self._prune_old_auto_saved_sessions(path)
         try:
             summary = str(self._build_capture_summary_text() or "")
         except Exception:
@@ -269,6 +293,9 @@ class MainWindowPersistenceSessionSaveMixin(MainWindowHost):
             self._auto_save_status_note = summary
         else:
             self._auto_save_status_note = ""
+        # 보존 정리(오래된 자동 저장본 삭제)는 저장이 성공한 뒤
+        # session_save_done에서 `_record_auto_saved_session`으로 수행한다.
+        self._pending_auto_save_path = path
         started = self._start_async_session_snapshot_save(
             path,
             prepared_entries,
@@ -277,6 +304,7 @@ class MainWindowPersistenceSessionSaveMixin(MainWindowHost):
         )
         if not started:
             self._auto_save_status_note = ""
+            self._pending_auto_save_path = ""
 
     def _write_session_snapshot(
             self,
@@ -459,6 +487,7 @@ class MainWindowPersistenceSessionSaveMixin(MainWindowHost):
                     save_is_current = self._clear_session_dirty() is not False
                 if save_is_current:
                     self._clear_recovery_state()
+                self._forget_auto_save_ledger_path(path)
                 self._apply_saved_session_db_identity(info)
                 db_error = str(info.get("db_error", "") or "").strip()
                 if db_error:

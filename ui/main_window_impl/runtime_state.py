@@ -35,6 +35,19 @@ from ui.main_window_impl.contracts import RuntimeHost
 RuntimeStateBase = RuntimeHost if TYPE_CHECKING else object
 
 
+def _coerce_settings_text(value: object) -> str:
+    """QSettings 문자열 값을 정규화한다.
+
+    portable INI를 손으로 고쳐 `key=a,b`처럼 따옴표 없이 쓰면 Qt가 list로
+    돌려준다. 이 경우 쉼표로 다시 합쳐 기존 문자열 계약을 유지한다.
+    """
+    if value is None:
+        return ""
+    if isinstance(value, (list, tuple)):
+        return ",".join(str(item) for item in value if item is not None)
+    return str(value)
+
+
 class MainWindowRuntimeStateMixin(RuntimeStateBase):
     def __init__(self):
         super().__init__()
@@ -114,7 +127,9 @@ class MainWindowRuntimeStateMixin(RuntimeStateBase):
         self._preview_ambiguous_resync_threshold = PREVIEW_AMBIGUOUS_RESYNC_THRESHOLD
         self._reconnect_preview_suppress_until_delta = False
 
-        saved_keywords = self.settings.value("highlight_keywords", "")
+        saved_keywords = _coerce_settings_text(
+            self.settings.value("highlight_keywords", "")
+        )
         if not saved_keywords:
             legacy_keywords = self.settings.value("keywords", "", type=str)
             if legacy_keywords:
@@ -131,7 +146,7 @@ class MainWindowRuntimeStateMixin(RuntimeStateBase):
             if saved_keywords
             else []
         )
-        saved_alert = self.settings.value("alert_keywords", "")
+        saved_alert = _coerce_settings_text(self.settings.value("alert_keywords", ""))
         self.alert_keywords = (
             [k.strip() for k in saved_alert.split(",") if k.strip()]
             if saved_alert

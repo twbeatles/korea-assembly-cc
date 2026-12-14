@@ -12,6 +12,26 @@ logger = logging.getLogger("SubtitleExtractor")
 _KST = timezone(timedelta(hours=9))
 
 
+def format_db_timestamp_kst(value: object, *, date_only: bool = False) -> str:
+    """DB `created_at`(SQLite CURRENT_TIMESTAMP, UTC)을 KST 표시 문자열로 바꾼다.
+
+    저장 형식은 UTC로 유지하고 표시 계층에서만 변환한다. 해석할 수 없는 값은
+    원문을 같은 길이로 잘라 그대로 돌려준다(기존 표시와 호환).
+    """
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    limit = 10 if date_only else 19
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return text[:limit]
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    local = parsed.astimezone(_KST)
+    return local.strftime("%Y-%m-%d" if date_only else "%Y-%m-%d %H:%M:%S")
+
+
 def _kst_day_start_utc(day: str, *, offset_days: int = 0) -> str | None:
     try:
         local = datetime.strptime(day.strip()[:10], "%Y-%m-%d").replace(tzinfo=_KST)

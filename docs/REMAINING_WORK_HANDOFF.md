@@ -21,7 +21,7 @@
 | E-4 | 중지 시 세션 자동 저장 (기본 ON, 30개 보존 원장) | `persistence_session_save.py` |
 | E-5 | DB 검색 조건 (위원회, 기간, 이전 저장본) | `database_dialogs_search.py` |
 | N-3 | CSV 내보내기 | `persistence_exports_text.py` |
-| M-1 | 주 1회 사이트 드리프트 워크플로 | `.github/workflows/site-drift.yml` |
+| M-1 | 사이트 드리프트 워크플로 (v16.15.3부터 수동 실행 전용) | `.github/workflows/site-drift.yml` |
 | M-2 | 파이프라인 타이밍 CI 게이트 | `.github/workflows/ci.yml`, `scripts/measure_pipeline_timing.py --check` |
 | M-3 | AI 컨텍스트 문서 단일화, CHANGELOG 분리 | `AGENTS.md`, `CHANGELOG.md` |
 

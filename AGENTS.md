@@ -5,7 +5,7 @@
 ## 1. 프로젝트 개요
 
 - **목표**: 국회 의사중계 웹사이트에서 AI 자막을 실시간으로 추출하고 저장
-- **버전**: v16.15.2
+- **버전**: v16.15.3
 - **핵심 가치**:
   - **실시간 스트리밍 자막** (stable row 즉시, 일반 자막 fallback 은 안정 관측 400ms·최대 2초 안 commit)
   - 안정적인 멀티스레딩 아키텍처
@@ -259,9 +259,19 @@ korea-assembly-cc/
 | `_show_db_history()` | **세션 히스토리 조회 (#26)** |
 | `_show_db_search()` | **자막 통합 검색 (#26)** |
 
-## 6. 최신 변경 요약 (v16.15.2 기준)
+## 6. 최신 변경 요약 (v16.15.3 기준)
 
-**버전**: v16.15.2
+**버전**: v16.15.3
+
+### 감사 후속 수정 (v16.15.3, 2026-12-14, PROJECT_AUDIT 2026-12-14)
+- **ISSUE-001** undo 복원은 스냅샷 이후 저장이 있었으면 dirty로 둔다(스냅샷 `saved_revision` 비교)
+- **ISSUE-002** worker 자체 종료(error/finished/subtitle_not_found)에서도 자동 저장(`_auto_save_after_terminal_capture`)
+- **ISSUE-003** DB 히스토리·검색 시각 KST 표시(`format_db_timestamp_kst`), **ISSUE-004** 자동 저장 보존 정리는 저장 성공 뒤, 수동 저장 경로는 원장 제외
+- **ISSUE-005** INI 키워드 list 값 정규화
+- **CI** `site-drift.yml`은 수동 실행 전용(업무시간 외 중계 없음 → schedule 제거)
+- **TEST-HANG** 공용 real-Qt fixture(`qt_window`)에서 E-4 자동 저장을 끈다(전용 테스트가 커버). teardown `close()`가 낡은 revision 완료 메시지로 dirty를 되살려 종료 모달에서 멈추던 hang 해소, 전체 868 passed·22 skipped(29.39s)
+- **회귀**: `tests/test_audit_followup_20261214.py` 14건
+- 이전 버전 메모는 [`CHANGELOG.md`](CHANGELOG.md)를 본다. 버전 변경 시 수정 파일은 `README.md` 첫 줄 + `CHANGELOG.md` + `AGENTS.md`(§6) 3개다.
 
 ### 핸드오프 잔여 정리 (v16.15.2, 2026-12-13, REMAINING_WORK_HANDOFF B-1·P-1~P-3·A-1~A-3)
 - **B-1** 자동 저장 원장 경로가 `SESSION_DIR` 호출 시점 계산으로 저장소 재지정을 따라감(회귀: `tests/test_auto_save_ledger_path.py`)
@@ -288,7 +298,7 @@ korea-assembly-cc/
 - **E-4** 수집 종료 시 세션 자동 저장(기본 ON, 보기 메뉴 토글, 앱 종료 중 제외, dirty일 때만 run당 1회).
 - **E-5** DB 검색 조건: 위원회 콤보·기간(YYYY-MM-DD)·이전 저장본 포함 체크. `committee_name`·`date_from`·`date_to` additive 인자.
 - **N-3** CSV 내보내기(파일 메뉴, `utf-8-sig`, `= + - @` 시작 셀 `'` 방어, 문단화 미적용 원자료 형식).
-- **M-1** 주 1회 사이트 드리프트 워크플로(`.github/workflows/site-drift.yml`), **M-2** 파이프라인 타이밍 CI 게이트(`measure_pipeline_timing.py --check`).
+- **M-1** 사이트 드리프트 워크플로(`.github/workflows/site-drift.yml`, 도입 시 주 1회 → v16.15.3부터 수동 실행 전용), **M-2** 파이프라인 타이밍 CI 게이트(`measure_pipeline_timing.py --check`).
 - **M-3** AI 컨텍스트 단일화: `AGENTS.md`를 원본으로, `CLAUDE.md`·`GEMINI.md`는 포인터로 축소, 버전별 메모는 `CHANGELOG.md`로 이전.
 - **회귀**: `tests/test_enhancement_phase12.py` 신규, 전체 pytest + pyright 0 errors.
 - 이전 버전 메모는 [`CHANGELOG.md`](CHANGELOG.md)를 본다. 버전 변경 시 수정 파일은 `README.md` 첫 줄 + `CHANGELOG.md` + `AGENTS.md`(§6) 3개다.
@@ -404,7 +414,7 @@ os.environ['QT_AUTO_SCREEN_SCALE_FACTOR'] = '1'
 
 ## 10-2. 2026-08-11 기능 감사 개선 계약
 
-- **revision 저장**: 모든 세션 mutation은 `_session_revision`을 증가시킨다. 비동기 저장 완료는 시작 revision과 현재 revision이 같을 때만 dirty를 해제하며, 다르면 후속 종료/로드 action을 자동 실행하지 않는다.
+- **revision 저장**: 모든 세션 mutation은 `_session_revision`을 증가시킨다. undo 복원은 스냅샷 시점의 clean 상태를 그 사이 저장이 없었을 때만 되살리고, 저장이 있었으면 dirty로 둔다. 비동기 저장 완료는 시작 revision과 현재 revision이 같을 때만 dirty를 해제하며, 다르면 후속 종료/로드 action을 자동 실행하지 않는다.
 - **DB 저장 멱등성**: JSON snapshot header의 `save_operation_id`를 SQLite에도 전달한다. 동일 operation 재시도는 같은 DB 세션을 반환하며 persistence save는 임의 timeout으로 성공/실패를 오판하지 않는다.
 - **resource budget**: 일반 JSON, runtime manifest/segment/tail, salvage, DB hydrate는 `core/resource_budget.py`의 byte/entry 한도를 공유한다. DB row는 `fetchmany()` 기반으로 progress/cancel을 지원한다.
 - **입력·Windows 계약**: 저장 중복 가드는 Windows case-insensitive canonical path key를 사용한다. 시작 URL/프리셋/히스토리는 HTTP/HTTPS와 각 기본 포트를 허용하고, 허용 player path·token·전체 길이를 검사한다. 업데이트 artifact URL은 HTTPS만 허용한다. history/preset/live payload도 크기를 제한한다.

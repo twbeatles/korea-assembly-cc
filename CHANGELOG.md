@@ -2,6 +2,16 @@
 
 이 파일이 버전별 변경 메모의 단일 원본이다. `AGENTS.md` §6은 최신 항목 요약만 두고, `README.md` 변경 이력은 최신 항목 + 이 파일 링크만 둔다. `README.md` 첫 줄 버전이 `Config.VERSION`의 원천이다.
 
+## v16.15.3 (2026-12-14) — PROJECT_AUDIT(2026-12-14) 후속
+- **ISSUE-001** undo 스냅샷에 저장 기준 revision(`saved_revision`)을 기록하고, 스냅샷 이후 저장이 있었으면 복원 후 dirty로 둔다. 저장 후 되돌린 내용이 저장 확인 없이 버려지던 경로를 막는다.
+- **ISSUE-002** worker 자체 종료(`error`·`finished`·`subtitle_not_found`)에서도 E-4 자동 저장을 모달보다 먼저 호출한다(`_auto_save_after_terminal_capture`, 기존 가드 재사용, 중지 중 메시지는 제외).
+- **ISSUE-003** DB 히스토리·검색 결과의 `created_at`(UTC)을 KST로 표시한다(`format_db_timestamp_kst`, 저장 형식은 UTC 유지).
+- **ISSUE-004** 자동 저장 보존 정리를 `session_save_done` 성공 뒤로 옮기고, 사용자가 직접 저장한 경로는 원장에서 뺀다.
+- **ISSUE-005** portable INI에서 따옴표 없이 쓴 키워드 값(Qt가 list로 반환)을 문자열로 정규화해 시작 실패를 막는다.
+- **CI** `site-drift.yml` 정기 실행(schedule)을 제거하고 업무시간 수동 실행(`workflow_dispatch`)만 남긴다. 중계가 없는 시간대의 오탐 실패 방지.
+- **회귀**: `tests/test_audit_followup_20261214.py` 14건.
+- **테스트 hang 수정**: 공용 real-Qt fixture(`qt_window`)에서 E-4 자동 저장을 끈다(전용 테스트가 커버). 종료 분기 자동 저장이 시작한 뒤 teardown `close()`가 낡은 revision의 `session_save_done`을 처리해 dirty를 되살려 종료 확인 모달에서 영원히 멈추던 문제를 해소한다. 전체 pytest 868 passed·22 skipped(29.39s).
+
 ## v16.15.2 (2026-12-13) — 핸드오프 잔여 정리 (B-1·P-1~P-3·A-1~A-3)
 - **B-1** 자동 저장 원장 경로가 `SESSION_DIR` 호출 시점 계산(`_auto_save_ledger_path`)으로 저장소 재지정·테스트 격리를 따라간다. `Config.AUTO_SAVE_LEDGER_FILE`은 하위 호환용으로 유지.
 - **P-2** `slice_from_compact_index` 하이브리드: 앞쪽 인덱스는 기존 루프, 뒤쪽(증분 추출 분포)은 C 속도 정규식+끝에서 세기. 1만 건 동등성 회귀(`tests/test_text_utils_slice_equivalence.py`).

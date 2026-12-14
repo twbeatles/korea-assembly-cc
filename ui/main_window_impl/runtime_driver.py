@@ -301,6 +301,7 @@ class MainWindowRuntimeDriverMixin(RuntimeBase):
             return False
 
         entries = self._build_persistent_entries_snapshot()
+        dirty_at_snapshot = self._has_dirty_session()
         self._destructive_undo_snapshot = {
             "subtitles": entries,
             "capture_source_url": str(self.__dict__.get("_capture_source_url", "") or ""),
@@ -308,7 +309,9 @@ class MainWindowRuntimeDriverMixin(RuntimeBase):
             "capture_source_headless": bool(self.__dict__.get("_capture_source_headless", False)),
             "capture_source_realtime": bool(self.__dict__.get("_capture_source_realtime", False)),
             "current_url": str(self.__dict__.get("current_url", "") or ""),
-            "dirty": self._has_dirty_session(),
+            "dirty": dirty_at_snapshot,
+            # 스냅샷 이후 저장이 있었는지 판단하는 기준. 저장되면 saved revision이 바뀐다.
+            "saved_revision": int(self.__dict__.get("_session_saved_revision", 0) or 0),
         }
         self._update_destructive_undo_action_state()
         return True
@@ -356,7 +359,12 @@ class MainWindowRuntimeDriverMixin(RuntimeBase):
                         url_combo.setEditText(restored_current_url)
                     except Exception:
                         pass
-            if bool(snapshot.get("dirty", False)):
+            # 스냅샷 이후 저장이 끼었다면 복원된 내용은 마지막 저장본과 다르다.
+            # 이때 스냅샷 당시의 clean 상태를 되살리면 저장 확인이 생략되므로 dirty로 둔다.
+            saved_since_snapshot = int(
+                self.__dict__.get("_session_saved_revision", 0) or 0
+            ) != int(snapshot.get("saved_revision", 0) or 0)
+            if bool(snapshot.get("dirty", False)) or saved_since_snapshot:
                 self._mark_session_dirty()
             else:
                 self._clear_session_dirty()

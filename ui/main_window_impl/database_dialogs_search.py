@@ -3,6 +3,7 @@
 from collections.abc import Iterable
 from typing import cast
 
+from core.database_impl.search_stats import format_db_timestamp_kst
 from core.resource_budget import ResourceBudget, ResourceBudgetLimits
 from ui.main_window_common import (
     Any,
@@ -41,7 +42,8 @@ class MainWindowDatabaseDialogsSearchMixin(MainWindowHost):
             return f"{prefix}{body[start:end]}{suffix}"
 
     def _format_db_search_item(self, row: dict[str, Any], query: str = "") -> str:
-            created = row.get("created_at", "")[:10] if row.get("created_at") else ""
+            # DB created_at은 UTC라 KST 날짜로 표시한다(날짜 필터와 같은 기준).
+            created = format_db_timestamp_kst(row.get("created_at"), date_only=True)
             committee = row.get("committee_name") or ""
             snippet = self._build_db_search_snippet(str(row.get("text", "")), query)
             return f"[{created}] {committee}: {snippet}"

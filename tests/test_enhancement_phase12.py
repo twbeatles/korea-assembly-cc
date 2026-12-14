@@ -375,8 +375,9 @@ def test_site_drift_workflow_contract() -> None:
     workflow = (REPO_ROOT / ".github" / "workflows" / "site-drift.yml").read_text(
         encoding="utf-8"
     )
-    assert "schedule" in workflow
-    assert "cron" in workflow
+    # 업무시간 외에는 중계가 없어 정기 실행(schedule/cron)을 두지 않고 수동 실행만 허용한다.
+    assert "\n  schedule:" not in workflow
+    assert "- cron:" not in workflow
     assert "workflow_dispatch" in workflow
     assert "--fail-on-drift" in workflow
     assert "--fail-on-name-drift" in workflow

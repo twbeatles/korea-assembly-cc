@@ -5,10 +5,9 @@
 # drift와 live smoke는 별도 job이라 한쪽 실패가 다른 쪽 실행을 막지 않는다.
 name: Site drift check
 
+# 정기 실행(schedule)은 제거했다. 업무시간 외에는 중계 자체가 없어 live 점검이 오탐으로 실패하므로
+# 업무시간(평일 주간 중계 중)에 Actions 탭에서 수동 실행(workflow_dispatch)으로만 점검한다.
 on:
-  schedule:
-    # 매주 월요일 00:00 UTC = 09:00 KST
-    - cron: "0 0 * * 1"
   workflow_dispatch:
 
 jobs:

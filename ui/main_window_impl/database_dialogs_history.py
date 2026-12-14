@@ -3,6 +3,7 @@
 from collections.abc import Iterable
 from typing import cast
 
+from core.database_impl.search_stats import format_db_timestamp_kst
 from core.resource_budget import ResourceBudget, ResourceBudgetLimits
 from ui.main_window_common import (
     Any,
@@ -22,7 +23,8 @@ class MainWindowDatabaseDialogsHistoryMixin(MainWindowHost):
     """세션 히스토리 다이얼로그 (SRP: 히스토리 목록/표시)."""
 
     def _format_db_history_item(self, session_row: dict[str, Any]) -> str:
-            created = session_row.get("created_at", "")[:19] if session_row.get("created_at") else ""
+            # DB created_at은 UTC라 표시할 때 KST로 바꾼다(검색 날짜 필터와 같은 기준).
+            created = format_db_timestamp_kst(session_row.get("created_at"))
             committee = session_row.get("committee_name") or "알 수 없음"
             subtitles = session_row.get("total_subtitles", 0)
             chars = session_row.get("total_characters", 0)

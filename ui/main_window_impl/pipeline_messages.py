@@ -186,6 +186,21 @@ class MainWindowPipelineMessagesMixin(PipelineMessagesBase):
             logger.info("세션 불러오기 완료: created_at=%s", created_at)
         return True
 
+    def _auto_save_after_terminal_capture(self) -> None:
+        """worker가 스스로 끝난 경우(error/finished/subtitle_not_found)에도 E-4 자동 저장.
+
+        사용자 `_stop`과 같은 가드(옵션·dirty·저장 중·앱 종료 중)를 그대로 쓴다.
+        모달 대화상자보다 먼저 호출해 사용자 응답을 기다리지 않게 한다.
+        """
+        try:
+            for_app_exit = bool(self._is_exit_in_progress())
+        except Exception:
+            for_app_exit = False
+        try:
+            self._maybe_auto_save_session_on_stop(for_app_exit=for_app_exit)
+        except Exception:
+            logger.exception("수집 종료 후 자동 저장 실패")
+
     def _finalize_terminal_capture_state(self) -> None:
         """Shared worker-terminal finalize: pending fallback, timing, legacy buffer."""
         self._cancel_scheduled_subtitle_reset()
@@ -388,6 +403,7 @@ class MainWindowPipelineMessagesMixin(PipelineMessagesBase):
                 self.worker = None
                 self.progress.hide()
                 self._reset_ui()
+                self._auto_save_after_terminal_capture()
                 self._update_tray_status("⚪ 대기 중")
                 self._update_connection_status("disconnected")
                 self._clear_preview()
@@ -418,6 +434,7 @@ class MainWindowPipelineMessagesMixin(PipelineMessagesBase):
                     self._finalize_terminal_capture_state()
                 self._clear_preview()
                 self._reset_ui()
+                self._auto_save_after_terminal_capture()
                 self._update_tray_status("⚪ 대기 중")
                 if not success:
                     self._update_connection_status("disconnected")
@@ -459,6 +476,18 @@ class MainWindowPipelineMessagesMixin(PipelineMessagesBase):
                         )
                 if save_is_current:
                     self._clear_recovery_state()
+                # 자동 저장이 성공했을 때만 원장에 올리고 보존 상한을 적용한다.
+                # 같은 경로를 사용자가 직접 저장했다면 자동 정리 대상에서 뺀다.
+                saved_path = str(info.get("path", "") or "")
+                pending_auto_path = str(self.__dict__.get("_pending_auto_save_path", "") or "")
+                self._pending_auto_save_path = ""
+                try:
+                    if saved_path and pending_auto_path and saved_path == pending_auto_path:
+                        self._record_auto_saved_session(saved_path)
+                    elif saved_path:
+                        self._forget_auto_save_ledger_path(saved_path)
+                except Exception:
+                    logger.debug("자동 저장 원장 갱신 실패", exc_info=True)
                 # 세션 저장으로 위원회 집합이 바뀌었을 수 있어 캐시를 갱신한다.
                 try:
                     self._refresh_db_committee_cache()
@@ -505,6 +534,7 @@ class MainWindowPipelineMessagesMixin(PipelineMessagesBase):
             elif msg_type == "session_save_failed":
                 self._session_save_in_progress = False
                 self._auto_save_status_note = ""
+                self._pending_auto_save_path = ""
                 self._clear_pending_deferred_action()
                 self._update_operation_in_progress = False
                 err = data.get("error") if isinstance(data, dict) else str(data)
@@ -620,6 +650,7 @@ class MainWindowPipelineMessagesMixin(PipelineMessagesBase):
                 self.worker = None
                 self.progress.hide()
                 self._reset_ui()
+                self._auto_save_after_terminal_capture()
                 self._update_tray_status("⚪ 대기 중")
                 self._update_connection_status("idle")
                 self._clear_preview()
