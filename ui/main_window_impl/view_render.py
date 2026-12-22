@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QTimer
-from PySide6.QtGui import QTextCursor
+from PySide6.QtGui import QTextBlockFormat, QTextCursor
 
 from core import utils
 from core.config import Config
@@ -125,8 +125,8 @@ class MainWindowViewRenderMixin(ViewRenderBase):
         else:
             if self.preview_label.text():
                 self.preview_label.setText("")
-            if self.preview_frame.isVisible():
-                self.preview_frame.hide()
+            # 수집 중에는 빈 채로 두어 자막 본문 높이가 문장마다 바뀌지 않게 한다.
+            self.preview_frame.setVisible(bool(self.__dict__.get("is_running", False)))
 
     def _clear_preview(self) -> None:
         self._set_preview_text("")
@@ -182,6 +182,16 @@ class MainWindowViewRenderMixin(ViewRenderBase):
                 next_last_printed_ts = entry.timestamp
 
         return separator, prefix, next_last_printed_ts
+
+    def _apply_caption_block_format(self, cursor) -> None:
+        """줄 간격과 문단 간격을 정한다. 이후 insertText의 새 블록이 그대로 이어받는다."""
+        block_format = QTextBlockFormat()
+        block_format.setLineHeight(
+            Config.CAPTION_LINE_HEIGHT_PERCENT,
+            QTextBlockFormat.LineHeightTypes.ProportionalHeight.value,
+        )
+        block_format.setBottomMargin(Config.CAPTION_PARAGRAPH_GAP)
+        cursor.setBlockFormat(block_format)
 
     def _insert_render_chunk(
         self,
@@ -371,6 +381,7 @@ class MainWindowViewRenderMixin(ViewRenderBase):
             self.subtitle_text.clear()
             self._last_printed_ts = None
             cursor = self.subtitle_text.textCursor()
+            self._apply_caption_block_format(cursor)
             chunk_specs: list[tuple[str, str, str]] = []
             text_spans: dict[int, tuple[int, int]] = {}
             last_printed_ts = None
@@ -406,6 +417,8 @@ class MainWindowViewRenderMixin(ViewRenderBase):
         else:
             cursor = self.subtitle_text.textCursor()
             cursor.movePosition(QTextCursor.MoveOperation.End)
+            if previous_visible_count == 0:
+                self._apply_caption_block_format(cursor)
             chunk_specs = list(getattr(self, "_last_render_chunk_specs", []))
             text_spans = dict(getattr(self, "_rendered_entry_text_spans", {}))
             last_printed_ts = self._last_printed_ts
@@ -474,15 +487,12 @@ class MainWindowViewRenderMixin(ViewRenderBase):
             self.scroll_to_bottom_btn.hide()
 
     def _toggle_stats_panel(self) -> None:
-        if hasattr(self, "stats_group") and hasattr(self, "toggle_stats_btn"):
-            is_visible = self.stats_group.isVisible()
-            self.stats_group.setVisible(not is_visible)
-            if is_visible:
-                self.toggle_stats_btn.setText("📊 통계 보이기")
-                self.main_splitter.setSizes([1080, 0])
-            else:
-                self.toggle_stats_btn.setText("📊 통계 숨기기")
-                self.main_splitter.setSizes([830, 250])
+        visible = self.stats_group.isHidden()
+        self.stats_group.setVisible(visible)
+        self.toggle_stats_btn.setChecked(visible)
+        self._save_setting_value(
+            "stats_panel_visible", visible, context="통계 패널 표시 저장"
+        )
 
     def _refresh_text(self, force_full: bool = False) -> None:
         self._render_subtitles(force_full=force_full)
@@ -553,11 +563,6 @@ class MainWindowViewRenderMixin(ViewRenderBase):
             else:
                 cursor.insertText(part, self._normal_fmt)
 
-    def _toggle_theme_from_button(self) -> None:
-        self._toggle_theme()
-        if hasattr(self, "theme_toggle_btn"):
-            self.theme_toggle_btn.setText("🌙" if self.is_dark_theme else "☀️")
-
     def _get_capture_elapsed_seconds(self) -> int:
         """수집 경과 시간(초). 중지 후에는 _reset_ui가 고정한 종료 시각까지만 센다."""
         start_time = self.__dict__.get("start_time")
@@ -574,19 +579,17 @@ class MainWindowViewRenderMixin(ViewRenderBase):
             for name in ("stat_time", "stat_chars", "stat_words", "stat_sents", "stat_cpm")
         ):
             return
-        if self.start_time:
-            elapsed = self._get_capture_elapsed_seconds()
-            h, r = divmod(elapsed, 3600)
-            m, s = divmod(r, 60)
-            self.stat_time.setText(f"⏱️ 실행 시간: {h:02d}:{m:02d}:{s:02d}")
+        subtitle_count = self._get_global_subtitle_count()
+        total_chars = self._get_global_total_chars()
+        total_words = self._get_global_total_words()
+        # 불러온 세션도 분량은 보이도록 수집 여부와 무관하게 갱신한다.
+        self.stat_chars.setText(f"{total_chars:,}")
+        self.stat_words.setText(f"{total_words:,}")
+        self.stat_sents.setText(f"{subtitle_count:,}")
 
-            subtitle_count = self._get_global_subtitle_count()
-            total_chars = self._get_global_total_chars()
-            total_words = self._get_global_total_words()
-
-            self.stat_chars.setText(f"📝 글자 수: {total_chars:,}")
-            self.stat_words.setText(f"📖 공백 기준 단어 수: {total_words:,}")
-            self.stat_sents.setText(f"💬 문장 수: {subtitle_count:,}")
-
-            cpm = int(total_chars / (elapsed / 60)) if elapsed > 0 else 0
-            self.stat_cpm.setText(f"⚡ 분당 글자: {cpm:,}")
+        elapsed = self._get_capture_elapsed_seconds() if self.start_time else 0
+        h, r = divmod(elapsed, 3600)
+        m, s = divmod(r, 60)
+        self.stat_time.setText(f"{h:02d}:{m:02d}:{s:02d}")
+        cpm = int(total_chars / (elapsed / 60)) if elapsed > 0 else 0
+        self.stat_cpm.setText(f"{cpm:,}")

@@ -23,14 +23,19 @@ from core.update_manifest import (
     download_release_manifest,
     verify_release_manifest,
 )
+from PySide6.QtWidgets import QTextBrowser
+
 from ui.main_window_common import (
     Config,
     QApplication,
+    QDialog,
+    QDialogButtonBox,
     QMessageBox,
-    Qt,
+    QVBoxLayout,
     logger,
 )
 from ui.main_window_types import MainWindowHost
+from ui.themes import get_palette
 
 
 class MainWindowUIHelpMixin(MainWindowHost):
@@ -356,168 +361,138 @@ class MainWindowUIHelpMixin(MainWindowHost):
             self._set_status("업데이트 설치 취소", "info")
             return
 
+    def _show_rich_dialog(self, title: str, body: str, *, width: int = 520) -> None:
+            """긴 도움말을 화면 높이를 넘지 않는 스크롤 창으로 표시한다."""
+            palette = get_palette(self.is_dark_theme)
+            dialog = QDialog(self)
+            dialog.setWindowTitle(title)
+            layout = QVBoxLayout(dialog)
+            browser = QTextBrowser()
+            browser.document().setDefaultStyleSheet(
+                f"h3 {{ color: {palette['text']}; margin-top: 14px; }}"
+                f"td, li, p {{ color: {palette['text']}; }}"
+                f".key {{ color: {palette['accent']}; font-weight: 600; }}"
+            )
+            browser.setHtml(body)
+            layout.addWidget(browser)
+            buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+            buttons.rejected.connect(dialog.reject)
+            layout.addWidget(buttons)
+            dialog.resize(width, min(600, max(360, self.height() - 40)))
+            dialog.exec()
+
+    @staticmethod
+    def _shortcut_table(rows: tuple[tuple[str, str], ...]) -> str:
+            cells = "".join(
+                f'<tr><td class="key" width="150">{key}</td><td>{name}</td></tr>'
+                for key, name in rows
+            )
+            return f'<table cellpadding="4" cellspacing="0">{cells}</table>'
+
     def _show_guide(self):
             """사용법 가이드 표시"""
-            guide = """
-    <h2>🏛️ 사용법 가이드</h2>
-
-    <h3>📋 기본 사용법</h3>
+            self._show_rich_dialog(
+                "사용법 가이드",
+                """
+    <h3>자막 수집하기</h3>
     <ol>
-    <li><b>URL 입력</b> - 국회 의사중계 페이지 URL을 입력합니다</li>
-    <li><b>선택자 확인</b> - 기본값을 사용하거나 수정합니다</li>
-    <li><b>옵션 설정</b>
-        <ul>
-        <li>자동 스크롤: 새 자막 자동 따라가기</li>
-        <li>실시간 저장: 자막 실시간 파일 저장 (추출 시작 전 설정)</li>
-        <li>헤드리스 모드: 브라우저 창 숨기고 실행 (추출 시작 전 설정)</li>
-        </ul>
-    </li>
-    <li><b>시작</b> 버튼 클릭 (또는 F5)</li>
-    <li>자막 추출 완료 후 <b>파일 저장</b></li>
+    <li><b>중계 고르기</b>: '생중계 목록'이나 '상임위'에서 고르거나 주소를 붙여 넣습니다.</li>
+    <li><b>수집 시작</b>(F5): Chrome이 열리고 자막이 본문에 쌓입니다.
+        '인식 중' 칸은 아직 확정되지 않은 자막입니다.</li>
+    <li><b>중지</b>(Esc): 세션이 자동으로 저장됩니다. 설정 메뉴에서 끌 수 있습니다.</li>
+    <li><b>저장</b>(Ctrl+S): TXT로 저장합니다. 옆의 화살표에서 한글·Word·자막 파일을 고릅니다.</li>
     </ol>
 
-    <h3>⌨️ 주요 단축키</h3>
-    <table>
-    <tr><td><b>F5</b></td><td>시작</td></tr>
-    <tr><td><b>Escape</b></td><td>검색창 닫기 / 추출 중지 (확인 후)</td></tr>
-    <tr><td><b>Ctrl+F</b></td><td>검색</td></tr>
-    <tr><td><b>F3</b></td><td>다음 검색</td></tr>
-    <tr><td><b>Ctrl+T</b></td><td>테마 전환</td></tr>
-    <tr><td><b>Ctrl+S</b></td><td>TXT 저장</td></tr>
-    <tr><td><b>Ctrl+Shift+C</b></td><td>전체 자막 복사</td></tr>
-    </table>
-    """
-            msg = QMessageBox(self)
-            msg.setWindowTitle("사용법 가이드")
-            msg.setTextFormat(Qt.TextFormat.RichText)
-            msg.setText(guide)
-            msg.setIcon(QMessageBox.Icon.Information)
-            msg.exec()
+    <h3>알아두면 좋은 설정</h3>
+    <ul>
+    <li><b>문단으로 이어 보기</b>: 정한 간격마다 문단을 나눠 읽기 좋게 보여줍니다.</li>
+    <li><b>실시간 저장</b>: 자막이 확정될 때마다 파일에 저장합니다. 수집 전에 켭니다.</li>
+    <li><b>Chrome 창 숨기기</b>: 창을 띄우지 않고 수집합니다. 수집 전에 켭니다.</li>
+    <li><b>자막 선택자 (고급)</b>: 자막이 잡히지 않을 때만 바꿉니다.</li>
+    </ul>
 
+    <h3>크게 읽기</h3>
+    <p>F11을 누르면 자막만 남습니다. 글자 크기는 Ctrl++ / Ctrl+-로 바꿉니다.</p>
+    """,
+            )
 
     def _show_shortcuts(self):
             """키보드 단축키 목록 표시"""
-            shortcuts = """
-    <h2>⌨️ 키보드 단축키</h2>
-
-    <h3>📋 기본 조작</h3>
-    <table border="1" cellpadding="8" cellspacing="0" style="border-collapse: collapse;">
-    <tr style="background-color: #f0f0f0;"><th>단축키</th><th>기능</th></tr>
-    <tr><td><b>F5</b></td><td>추출 시작</td></tr>
-    <tr><td><b>Escape</b></td><td>검색창 닫기 / 추출 중지 (확인 후)</td></tr>
-    <tr><td><b>Ctrl+Q</b></td><td>프로그램 종료</td></tr>
-    </table>
-
-    <h3>🔍 검색 및 편집</h3>
-    <table border="1" cellpadding="8" cellspacing="0" style="border-collapse: collapse;">
-    <tr style="background-color: #f0f0f0;"><th>단축키</th><th>기능</th></tr>
-    <tr><td><b>Ctrl+F</b></td><td>검색창 열기</td></tr>
-    <tr><td><b>F3</b></td><td>다음 검색 결과</td></tr>
-    <tr><td><b>Shift+F3</b></td><td>이전 검색 결과</td></tr>
-    <tr><td><b>Ctrl+E</b></td><td>자막 편집</td></tr>
-    <tr><td><b>Delete</b></td><td>자막 삭제</td></tr>
-    <tr><td><b>Ctrl+Shift+C</b></td><td>전체 자막 복사</td></tr>
-    <tr><td><b>Ctrl+C</b></td><td>선택한 텍스트 복사</td></tr>
-    </table>
-
-    <h3>💾 저장</h3>
-    <table border="1" cellpadding="8" cellspacing="0" style="border-collapse: collapse;">
-    <tr style="background-color: #f0f0f0;"><th>단축키</th><th>기능</th></tr>
-    <tr><td><b>Ctrl+S</b></td><td>TXT 저장</td></tr>
-    <tr><td><b>Ctrl+Shift+S</b></td><td>세션 저장</td></tr>
-    <tr><td><b>Ctrl+O</b></td><td>세션 불러오기</td></tr>
-    </table>
-
-    <h3>🎨 보기</h3>
-    <table border="1" cellpadding="8" cellspacing="0" style="border-collapse: collapse;">
-    <tr style="background-color: #f0f0f0;"><th>단축키</th><th>기능</th></tr>
-    <tr><td><b>Ctrl+T</b></td><td>테마 전환</td></tr>
-    <tr><td><b>Ctrl++</b></td><td>글자 크기 키우기</td></tr>
-    <tr><td><b>Ctrl+-</b></td><td>글자 크기 줄이기</td></tr>
-    <tr><td><b>F1</b></td><td>사용법 가이드</td></tr>
-    </table>
-    """
-            msg = QMessageBox(self)
-            msg.setWindowTitle("키보드 단축키")
-            msg.setTextFormat(Qt.TextFormat.RichText)
-            msg.setText(shortcuts)
-            msg.setIcon(QMessageBox.Icon.Information)
-            msg.exec()
-
+            groups = (
+                ("수집", (
+                    ("F5", "수집 시작"),
+                    ("Esc", "검색 닫기 / 수집 중지 (확인 후)"),
+                    ("Ctrl+Q", "프로그램 종료"),
+                )),
+                ("찾기·편집", (
+                    ("Ctrl+F", "현재 자막에서 찾기"),
+                    ("F3 / Shift+F3", "다음 / 이전 결과"),
+                    ("Ctrl+E", "자막 편집"),
+                    ("Delete", "자막 골라 삭제"),
+                    ("Ctrl+Z", "마지막 삭제·정리·병합 되돌리기"),
+                    ("Ctrl+Shift+L", "문장 정리"),
+                    ("Ctrl+Shift+C", "전체 자막 복사"),
+                    ("Ctrl+C", "선택한 텍스트 복사"),
+                )),
+                ("저장", (
+                    ("Ctrl+S", "TXT 저장"),
+                    ("Ctrl+Shift+S", "세션 저장"),
+                    ("Ctrl+O", "세션 불러오기"),
+                    ("Ctrl+Shift+M", "세션 파일 병합"),
+                )),
+                ("보기", (
+                    ("F11", "자막만 보기"),
+                    ("Ctrl+T", "테마 전환"),
+                    ("Ctrl++ / Ctrl+-", "글자 크기 키우기 / 줄이기"),
+                    ("F1", "사용법 가이드"),
+                )),
+            )
+            self._show_rich_dialog(
+                "키보드 단축키",
+                "".join(
+                    f"<h3>{title}</h3>{self._shortcut_table(rows)}"
+                    for title, rows in groups
+                ),
+                width=460,
+            )
 
     def _show_features(self):
             """기능 소개 표시"""
-            features = """
-    <h2>✨ 기능 소개</h2>
+            self._show_rich_dialog(
+                "기능 소개",
+                """
+    <h3>실시간 자막 수집</h3>
+    <p>국회 의사중계 사이트의 AI 자막을 실시간으로 모읍니다. 사이트가 확정한 줄은 바로,
+    그 밖의 자막은 내용이 안정되면(최대 2초) 저장합니다.</p>
 
-    <h3>🎯 실시간 자막 추출</h3>
-    <p>국회 의사중계 웹사이트의 AI 자막을 실시간으로 캡처합니다.<br>
-    사이트가 확정한 자막 줄은 바로, 그 밖의 자막은 내용이 안정되면(최대 2초) 저장합니다.</p>
-
-    <h3>💾 다양한 저장 형식</h3>
+    <h3>저장 형식</h3>
     <ul>
-    <li><b>TXT</b> - 일반 텍스트</li>
-    <li><b>SRT</b> - 자막 파일 형식</li>
-    <li><b>VTT</b> - WebVTT 자막 형식</li>
-    <li><b>DOCX</b> - Word 문서</li>
-    <li><b>HWPX</b> - 한글 문서 (기본 포맷)</li>
+    <li><b>TXT · HWPX · HWP · DOCX · RTF</b>: 문서로 읽고 편집할 때</li>
+    <li><b>SRT · VTT</b>: 영상 자막으로 쓸 때</li>
+    <li><b>CSV</b>: 표 계산·분석 도구로 옮길 때</li>
     </ul>
 
-    <h3>🔍 검색 및 하이라이트</h3>
+    <h3>찾기와 강조</h3>
     <ul>
-    <li><b>실시간 검색</b> - Ctrl+F로 자막 내 텍스트 검색</li>
-    <li><b>키워드 하이라이트</b> - 특정 단어 강조</li>
+    <li><b>현재 자막에서 찾기</b> (Ctrl+F)</li>
+    <li><b>저장된 자막 검색</b>: 지난 세션 전체에서 위원회·날짜로 좁혀 찾습니다.</li>
+    <li><b>강조 키워드 / 알림 키워드</b>: 노란색 강조와 알림을 따로 정합니다.</li>
     </ul>
 
-    <h3>⚙️ 헤드리스 모드 (인터넷창 숨김)</h3>
-    <p>브라우저 창을 숨기고 백그라운드에서 실행합니다.<br>
-    자막 추출 중 다른 작업을 할 수 있으며, 실행 중에는 변경할 수 없습니다.</p>
-
-    <h3>📊 통계 패널</h3>
-    <p>실행 시간, 글자 수, 공백 기준 단어 수, 분당 글자 수를 표시합니다.</p>
-    """
-            msg = QMessageBox(self)
-            msg.setWindowTitle("기능 소개")
-            msg.setTextFormat(Qt.TextFormat.RichText)
-            msg.setText(features)
-            msg.setIcon(QMessageBox.Icon.Information)
-            msg.exec()
-
+    <h3>통계</h3>
+    <p>수집 시간과 문장·글자·단어 수, 분당 글자 수를 표시합니다.</p>
+    """,
+            )
 
     def _show_about(self):
             """프로그램 정보 표시"""
-            about = f"""
-    <h2>🏛️ 국회 의사중계 자막 추출기</h2>
-    <p><b>버전:</b> {Config.VERSION}</p>
-    <p><b>설명:</b> 국회 의사중계 웹사이트에서 실시간 AI 자막을<br>
-    자동으로 추출하고 저장하는 프로그램입니다.</p>
-
-    <h3>📦 필요 라이브러리</h3>
-    <ul>
-    <li>PySide6</li>
-    <li>selenium</li>
-    <li>python-docx (DOCX 저장용)</li>
-    </ul>
-
-    <p><b>© 2024-2026</b></p>
-    """
-            msg = QMessageBox(self)
-            msg.setWindowTitle("정보")
-            msg.setTextFormat(Qt.TextFormat.RichText)
-            msg.setText(about)
-            msg.setIcon(QMessageBox.Icon.Information)
-            msg.exec()
-
-
-    def _toggle_top_header(self):
-            """상단 영역(헤더/툴바) 표시/숨김 토글"""
-            if self.top_header_container.isVisible():
-                # 접기: 헤더 숨김 & 설정 그룹 접기
-                self.top_header_container.hide()
-                self.settings_group.set_collapsed(True)
-                self.toggle_header_btn.setText("🔽 상단 펼치기")
-            else:
-                # 펼치기: 헤더 보임 & 설정 그룹 펼치기
-                self.top_header_container.show()
-                self.settings_group.set_collapsed(False)
-                self.toggle_header_btn.setText("🔼 상단 접기")
+            QMessageBox.about(
+                self,
+                "정보",
+                f"""
+    <h3>{Config.APP_NAME}</h3>
+    <p>버전 {Config.VERSION}</p>
+    <p>국회 의사중계 웹사이트의 실시간 AI 자막을 모아 저장하는 프로그램입니다.</p>
+    <p>© 2024-2026</p>
+    """,
+            )

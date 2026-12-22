@@ -492,6 +492,9 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         ensure_file_logging()
 
+        from ui.qt_translation import install_korean_qt_translation
+
+        install_korean_qt_translation(app)
         app.setStyle("Fusion")
         app.setFont(QFont("맑은 고딕", 10))
 

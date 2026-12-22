@@ -1,11 +1,21 @@
 # -*- coding: utf-8 -*-
 
-from PySide6.QtCore import QEvent, QObject, QTimer
-from PySide6.QtGui import QMouseEvent
-from PySide6.QtWidgets import QFrame, QGroupBox, QHBoxLayout, QLabel, QLayout, QWidget
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
+from PySide6.QtGui import QResizeEvent
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QTextEdit,
+    QVBoxLayout,
+    QWidget,
+)
+
+from ui.themes import get_palette
 
 __all__ = [
-    "CollapsibleGroupBox",
+    "CaptionView",
     "OverlayAnchor",
     "ToastWidget",
     "set_state_property",
@@ -58,95 +68,70 @@ class OverlayAnchor(QObject):
         self._overlay.raise_()
 
 
-class CollapsibleGroupBox(QGroupBox):
-    """접기/펼치기 가능한 그룹박스 - 클릭으로 내용 숨기기/보이기"""
-    
-    def __init__(self, title: str, parent=None):
+class CaptionView(QTextEdit):
+    """자막 본문 뷰어: 읽기 좋은 줄 길이 유지 + 자막이 없을 때 안내 표시."""
+
+    emptyActionRequested = Signal()
+
+    # 한글 전각 기준 한 줄 최대 글자 수. 넓은 창에서도 눈이 줄을 놓치지 않게 한다.
+    MAX_LINE_CHARS = 56
+
+    def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
-        self._is_collapsed = False
-        self._title = title
-        self._animation = None
-        self._content_widget = None
-        
-        # 제목 설정 (접기 아이콘 포함)
-        self._update_title()
-        
-        # 클릭 가능하게 설정
-        self.setCheckable(False)
-        
-        # 스타일 설정 - 제목 클릭 가능하게
-        self.setStyleSheet(self.styleSheet() + """
-            CollapsibleGroupBox::title {
-                subcontrol-origin: margin;
-                left: 10px;
-                padding: 0 8px;
-            }
-        """)
-    
-    def _update_title(self):
-        """접기/펼치기 상태에 따라 제목 업데이트"""
-        icon = "▼" if not self._is_collapsed else "▶"
-        self.setTitle(f"{icon} {self._title}")
-    
-    def mousePressEvent(self, event: QMouseEvent | None) -> None:
-        """제목 영역 클릭 시 접기/펼치기"""
-        if event is None:
-            return
-        # 제목 영역 (상단 30px) 클릭 감지
-        if event.pos().y() < 25:
-            self.toggle_collapsed()
-        else:
-            super().mousePressEvent(event)
-    
-    def toggle_collapsed(self):
-        """접기/펼치기 토글"""
-        self._is_collapsed = not self._is_collapsed
-        self._update_title()
-        
-        # 내용 위젯들 숨기기/보이기
-        layout = self.layout()
-        if layout:
-            for i in range(layout.count()):
-                item = layout.itemAt(i)
-                if item is None:
-                    continue
-                widget = item.widget()
-                if widget:
-                    widget.setVisible(not self._is_collapsed)
-                # 레이아웃 아이템 (중첩 레이아웃)
-                else:
-                    child_layout = item.layout()
-                    if child_layout is not None:
-                        self._set_layout_visible(child_layout, not self._is_collapsed)
-        
-        # 크기 조정
-        if self._is_collapsed:
-            self.setMaximumHeight(35)
-        else:
-            self.setMaximumHeight(16777215)  # QWIDGETSIZE_MAX
-    
-    def _set_layout_visible(self, layout: QLayout, visible: bool) -> None:
-        """레이아웃 내 모든 위젯 가시성 설정"""
-        for i in range(layout.count()):
-            item = layout.itemAt(i)
-            if item is None:
-                continue
-            widget = item.widget()
-            if widget:
-                widget.setVisible(visible)
-            else:
-                child_layout = item.layout()
-                if child_layout is not None:
-                    self._set_layout_visible(child_layout, visible)
-    
-    def is_collapsed(self) -> bool:
-        """현재 접힘 상태 반환"""
-        return self._is_collapsed
-    
-    def set_collapsed(self, collapsed: bool):
-        """접힘 상태 설정"""
-        if self._is_collapsed != collapsed:
-            self.toggle_collapsed()
+        self.setReadOnly(True)
+        self.setUndoRedoEnabled(False)
+
+        self._side_margin = 0
+        self._empty_state = QWidget(self.viewport())
+        self._empty_state.setObjectName("captionEmptyState")
+        layout = QVBoxLayout(self._empty_state)
+        layout.setContentsMargins(24, 12, 24, 12)
+        layout.setSpacing(10)
+        layout.addStretch()
+        self.empty_title = QLabel()
+        self.empty_title.setObjectName("emptyTitle")
+        self.empty_body = QLabel()
+        self.empty_body.setObjectName("emptyBody")
+        for label in (self.empty_title, self.empty_body):
+            label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            label.setWordWrap(True)
+            layout.addWidget(label)
+        self.empty_action = QPushButton()
+        self.empty_action.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.empty_action.clicked.connect(self.emptyActionRequested)
+        layout.addWidget(self.empty_action, 0, Qt.AlignmentFlag.AlignCenter)
+        layout.addStretch()
+        self._empty_state.hide()
+
+    def set_empty_state(self, title: str, body: str, action: str = "") -> None:
+        """빈 화면 안내를 표시한다. ``action``이 비면 버튼을 숨긴다."""
+        self.empty_title.setText(title)
+        self.empty_body.setText(body)
+        self.empty_action.setText(action)
+        self.empty_action.setVisible(bool(action))
+        self._empty_state.setGeometry(self.viewport().rect())
+        self._empty_state.show()
+
+    def clear_empty_state(self) -> None:
+        self._empty_state.hide()
+
+    def _update_line_measure(self) -> None:
+        limit = self.fontMetrics().horizontalAdvance("가") * self.MAX_LINE_CHARS
+        available = self.viewport().width() + self._side_margin * 2
+        margin = max(0, (available - limit) // 2)
+        if margin != self._side_margin:
+            self._side_margin = margin
+            self.setViewportMargins(margin, 0, margin, 0)
+
+    def resizeEvent(self, e: QResizeEvent) -> None:
+        QTextEdit.resizeEvent(self, e)
+        self._update_line_measure()
+        self._empty_state.setGeometry(self.viewport().rect())
+
+    def changeEvent(self, e: QEvent) -> None:
+        QTextEdit.changeEvent(self, e)
+        if e.type() == QEvent.Type.FontChange and hasattr(self, "_side_margin"):
+            self._update_line_measure()
 
 
 # ============================================================
@@ -156,13 +141,7 @@ class CollapsibleGroupBox(QGroupBox):
 class ToastWidget(QFrame):
     """비차단 토스트 알림 위젯 - 스택 처리 지원, 테마 인식 모던 디자인"""
 
-    # (accent, dark_bg, light_bg)
-    _PALETTE = {
-        "info": ("#58a6ff", "#1c2128", "#0969da", "#ffffff"),
-        "success": ("#3fb950", "#10231a", "#2da44e", "#f3fbf5"),
-        "warning": ("#d29922", "#241f12", "#9a6700", "#fff8e6"),
-        "error": ("#f85149", "#241418", "#cf222e", "#fff0f0"),
-    }
+    _TYPES = ("info", "success", "warning", "error")
 
     def __init__(self, parent, message: str, duration: int = 3000,
                  toast_type: str = "info", y_offset: int = 10, on_close=None,
@@ -170,11 +149,11 @@ class ToastWidget(QFrame):
         super().__init__(parent)
         self.setObjectName("toastWidget")
         self.on_close = on_close
-        self._toast_type = toast_type if toast_type in self._PALETTE else "info"
+        self._toast_type = toast_type if toast_type in self._TYPES else "info"
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(16, 12, 16, 12)
-        layout.setSpacing(10)
+        layout.setContentsMargins(12, 8, 14, 8)
+        layout.setSpacing(4)
 
         # 아이콘 (개선된 이모지)
         icons = {"info": "ℹ️", "success": "✅", "warning": "⚠️", "error": "❌"}
@@ -185,10 +164,14 @@ class ToastWidget(QFrame):
         # 메시지
         msg_label = QLabel(message)
         msg_label.setObjectName("toastMessage")
-        msg_label.setWordWrap(True)
         layout.addWidget(msg_label, 1)
 
         self.apply_theme(is_dark)
+        # 짧은 문장은 한 줄로 두고, 부모보다 길 때만 줄을 바꾼다.
+        max_text_width = max(200, (parent.width() if parent else 640) - 160)
+        if msg_label.sizeHint().width() > max_text_width:
+            msg_label.setWordWrap(True)
+            msg_label.setFixedWidth(max_text_width)
 
         # 위치 설정 (부모 위젯 상단 중앙 + y_offset)
         self.adjustSize()
@@ -205,33 +188,24 @@ class ToastWidget(QFrame):
 
     def apply_theme(self, is_dark: bool) -> None:
         """현재 테마에 맞춰 토스트 색상을 갱신한다."""
-        accent, dark_bg, accent_light, light_bg = self._PALETTE[self._toast_type]
-        if is_dark:
-            bg_color = dark_bg
-            accent_color = accent
-            text_color = "#e6edf3"
-        else:
-            bg_color = light_bg
-            accent_color = accent_light
-            text_color = "#24292f"
+        palette = get_palette(is_dark)
+        accent_color = palette[f"state_{self._toast_type}"]
+        text_color = palette["text"]
 
         self.setStyleSheet(f"""
             QFrame#toastWidget {{
-                background-color: {bg_color};
+                background-color: {palette["surface_alt"]};
                 border: 1px solid {accent_color};
-                border-left: 4px solid {accent_color};
-                border-radius: 10px;
-                padding: 12px;
+                border-radius: 8px;
             }}
             QLabel {{
                 color: {text_color};
                 font-size: 13px;
-                font-weight: 500;
                 background: transparent;
             }}
             QLabel#toastIcon {{
-                font-size: 16px;
-                min-width: 24px;
+                font-size: 15px;
+                min-width: 22px;
             }}
             QLabel#toastMessage {{
                 color: {text_color};
@@ -245,9 +219,3 @@ class ToastWidget(QFrame):
             self.on_close(self)
         self.hide()
         self.deleteLater()
-
-
-# ============================================================
-# 자막 데이터 클래스
-# ============================================================
-

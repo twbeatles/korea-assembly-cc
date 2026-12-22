@@ -50,7 +50,7 @@ class MainWindowViewEditingMixin(ViewEditingBase):
         rendered_count = len(state.get("rendered_items", []))
         filtered_count = len(state.get("filtered_items", []))
         if filtered_count:
-            count_label.setText(f"현재 {rendered_count}/{filtered_count}개 로드됨")
+            count_label.setText(f"{filtered_count:,}개 중 {rendered_count:,}개 표시")
         else:
             count_label.setText("표시할 자막이 없습니다.")
 
@@ -146,7 +146,7 @@ class MainWindowViewEditingMixin(ViewEditingBase):
                 self._show_toast("클립보드를 사용할 수 없습니다", "error")
                 return
             clipboard.setText(text)
-            self._show_toast(f"📋 {copied_count}개 자막 복사됨", "success")
+            self._show_toast(f"{copied_count}개 자막 복사됨", "success")
 
         self._run_after_full_session_hydrated("클립보드 복사", continue_copy)
 
@@ -164,7 +164,7 @@ class MainWindowViewEditingMixin(ViewEditingBase):
             reply = view_mod.QMessageBox.question(
                 self,
                 "자막 지우기",
-                f"현재 {count}개의 자막을 모두 지우시겠습니까?\n이 작업은 되돌릴 수 없습니다.",
+                f"현재 {count}개의 자막을 모두 지우시겠습니까?\n지운 직후에는 Ctrl+Z로 되돌릴 수 있습니다.",
                 view_mod.QMessageBox.StandardButton.Yes
                 | view_mod.QMessageBox.StandardButton.No,
                 view_mod.QMessageBox.StandardButton.No,
@@ -178,7 +178,7 @@ class MainWindowViewEditingMixin(ViewEditingBase):
             self._replace_subtitles_and_refresh([], keep_history_from_subtitles=False)
             self._mark_session_dirty()
             self._notify_destructive_undo_available()
-            self._show_toast(f"🗑️ {count}개 자막 삭제됨", "success")
+            self._show_toast(f"{count}개 자막 삭제됨", "success")
 
         self._run_after_full_session_hydrated("전체 자막 삭제", continue_clear)
 
@@ -378,6 +378,7 @@ class MainWindowViewEditingMixin(ViewEditingBase):
             ok_button = buttons.button(QDialogButtonBox.StandardButton.Ok)
             if ok_button is not None:
                 ok_button.setText("삭제")
+                ok_button.setProperty("role", "danger")
 
             def delete_selected():
                 rendered_items = state.get("rendered_items", [])

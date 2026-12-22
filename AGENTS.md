@@ -21,6 +21,7 @@
 | [`parity/README.md`](parity/README.md) | Chrome 확장과 같은 내용으로 유지하는 수집 공유 계약·테스트 벡터 (`tests/test_parity_contract.py`) |
 | [`docs/HWPX_EXPORT_ANALYSIS.md`](docs/HWPX_EXPORT_ANALYSIS.md) | HWPX 최소 패키지 설계, **스키마 전면 개편 불필요** 판정 |
 | [`PROJECT_AUDIT.md`](PROJECT_AUDIT.md) | 기능 감사·리스크·후속 조치 현황 |
+| [`docs/UI_UX_PLAN_20261223.md`](docs/UI_UX_PLAN_20261223.md) | UI/UX 점검 결과, 화면 구성·용어·색 규칙, 보류 항목 |
 | [`PIPELINE_LOCK.md`](PIPELINE_LOCK.md) | 자막 파이프라인 코어 의미론 고정 |
 | [`docs/RELEASE_CHECKLIST.md`](docs/RELEASE_CHECKLIST.md) | 릴리스·빌드·CI 체크리스트 |
 | [`docs/BUILD_TROUBLESHOOTING.md`](docs/BUILD_TROUBLESHOOTING.md) | PyInstaller 빌드 문제 기록 (python3t.dll, UPX, GUI EXE smoke 판정) |
@@ -126,6 +127,7 @@ Raw Text(Observer/폴링) → preview 메시지 → _prepare_preview_raw(정규�
 - **큐·스레딩**: capture 메시지는 worker 큐, 저장/DB/UI는 control 큐. `run_id` envelope와 sequence 순서를 깨지 않는다. 포화 시 drop은 카운터·토스트로 알린다.
 - **파이프라인 의미론**: `parity/` 계약·벡터를 먼저 고치고 `tests/test_parity_contract.py`를 통과시킨다. Rust 포트가 닿는 함수는 `tests/test_rust_python_parity.py` 차등 테스트도 통과해야 한다(x64 필수, ARM64 skip 허용).
 - **네이티브 확장**: `.pyd` 재빌드 시 `python scripts/record_rust_port_hashes.py`로 manifest를 갱신하고 함께 커밋한다. 릴리스는 frozen smoke `rust_ports` 전 true가 조건이다(`--require-rust-ports`, ARM64 릴리스는 조건 분리).
+- **UI**: 색은 팔레트 토큰만 쓰고(글자 대비 4.5:1 테스트), 아이콘은 `ui/icons.py`에 추가한다. 자막 본문·미리보기 QSS에 `font-size`를 넣지 않는다(글자 크기 설정이 무효가 된다).
 - **문서**: `README.md` 첫 줄 버전(= `Config.VERSION` 원천), `AGENTS.md` §6 요약, `CHANGELOG.md` 항목을 함께 갱신한다. `CLAUDE.md`·`GEMINI.md`는 포인터 파일이라 버전 갱신이 필요 없다.
 
 ## 5. 주요 클래스 및 파일 구조
@@ -183,7 +185,9 @@ korea-assembly-cc/
       ui/                       # tray/menu/layout/theme/history/preset/help UI mixin
     themes.py                   # facade (구현은 themes_impl/ 팔레트/템플릿/API)
     themes_impl/              # palettes/template/api 내부 구현
-    widgets.py
+    icons.py                  # 선 아이콘 (QPainterPath, QtSvg 미사용)
+    qt_translation.py         # Qt 표준 버튼 한국어
+    widgets.py                # CaptionView/OverlayAnchor/ToastWidget
     main_window.py              # MainWindow 파사드
   database.py                   # SQLite DB 호환 shim
   subtitle_extractor.spec   # PyInstaller 빌드 설정
@@ -260,9 +264,13 @@ korea-assembly-cc/
 | `_show_db_history()` | **세션 히스토리 조회 (#26)** |
 | `_show_db_search()` | **자막 통합 검색 (#26)** |
 
-## 6. 최신 변경 요약 (v16.15.3 기준)
+## 6. 최신 변경 요약 (v16.16.0 기준)
 
-**버전**: v16.15.4
+**버전**: v16.16.0
+
+### UI/UX 전면 점검 (v16.16.0, 2026-12-23)
+- 화면 재배치, 수집 중에도 도구 줄 유지, `F11` 자막만 보기, 선 아이콘(`ui/icons.py`), 기본 글자 크기 12pt(`caption_font_size`)
+- 상세: [`docs/UI_UX_PLAN_20261223.md`](docs/UI_UX_PLAN_20261223.md), 회귀: `tests/test_ui_ux_refresh_20261223.py`
 
 ### 감사 후속 수정 (v16.15.4, 2026-12-22, PROJECT_AUDIT 2026-12-22)
 - **ISSUE-001** run별 `stop_event`와 worker 스레드 바인딩, driver 등록 거부. **ISSUE-002** 최초 접속의 일시적 네트워크 오류 재시도(`_navigate_driver`)

@@ -2,6 +2,18 @@
 
 이 파일이 버전별 변경 메모의 단일 원본이다. `AGENTS.md` §6은 최신 항목 요약만 두고, `README.md` 변경 이력은 최신 항목 + 이 파일 링크만 둔다. `README.md` 첫 줄 버전이 `Config.VERSION`의 원천이다.
 
+## v16.16.0 (2026-12-23) — UI/UX 전면 점검
+상세 점검 결과와 화면 규칙은 [`docs/UI_UX_PLAN_20261223.md`](docs/UI_UX_PLAN_20261223.md)를 본다.
+- **버그** 저장된 자막 검색이 조건 입력 뒤 예외로 끝나던 문제, 글자 크기 설정이 적용되지 않던 문제, 기본 창 크기에서 입력칸이 눌려 사라지던 문제, 검색을 다시 열면 결과가 없던 문제를 고쳤다.
+- **화면** 중계 줄 → 도구 줄 → 설정 패널 → 자막 본문 → 상태 표시줄로 다시 배치했다. 필요한 높이 915px → 589px, 최소 창 1100×750 → 880×600.
+- **수집 중** 설정 패널만 접고 저장·검색 버튼은 그대로 둔다. 끝나면 사용자가 정한 상태로 되돌린다. `F11` 자막만 보기를 추가했다("상단 접기" 대체).
+- **읽기** 줄 길이 상한(약 56자)과 줄·문단 간격, 빈 화면 안내, 수집 중 "인식 중" 칸 유지.
+- **다이얼로그** 날짜 오류를 창 안에서 안내, 생중계 목록 새로고침 때 선택 유지, 도움말 스크롤 창, Qt 표준 버튼 한국어.
+- **구성** `ui/icons.py`(선 아이콘), `ui/qt_translation.py`, `assets/ui`(체크·화살표, `scripts/build_ui_assets.py`로 생성, spec datas 포함). `CollapsibleGroupBox`와 `_toggle_theme_from_button`은 쓰는 곳이 없어 제거했다.
+- **글자 크기** 기본값 14pt → 12pt. 저장 키를 `caption_font_size`로 바꿨다. 이전 `font_size` 값은 화면에 반영되지 않던 값이라 읽지 않는다.
+- **설정 키 추가** `caption_font_size`, `settings_panel_visible`, `stats_panel_visible`.
+- **회귀**: `tests/test_ui_ux_refresh_20261223.py`. 전체 pytest 통과, pyright 0 errors. 실제 중계 수집은 실행하지 않았다.
+
 ## v16.15.4 (2026-12-22) — PROJECT_AUDIT(2026-12-22) 후속
 - **ISSUE-001** 중지 신호(`stop_event`)를 run마다 새로 만들고 worker 스레드에 묶는다. Chrome 시작 중에 중지하고 다시 시작해도 이전 worker가 되살아나지 않는다. 중지된 worker의 driver는 등록하지 않고 바로 정리한다(`_register_worker_driver`). 이전 Chrome 정리가 남아 있으면 안내한다(G-3).
 - **ISSUE-002** 페이지 이동의 일시적 네트워크 오류(DNS·연결 거부·시간 초과 등)와 renderer 시간 초과를 재시도한다(`_navigate_driver`). 인증서 오류와 잘못된 요청은 재시도하지 않는다.

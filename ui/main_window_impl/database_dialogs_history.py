@@ -157,7 +157,7 @@ class MainWindowDatabaseDialogsHistoryMixin(MainWindowHost):
             page_size: int = Config.DB_HISTORY_PAGE_SIZE,
         ) -> None:
             dialog = QDialog(self)
-            dialog.setWindowTitle("📋 세션 히스토리")
+            dialog.setWindowTitle("세션 히스토리")
             dialog.setMinimumSize(700, 500)
 
             layout = QVBoxLayout(dialog)
@@ -176,6 +176,7 @@ class MainWindowDatabaseDialogsHistoryMixin(MainWindowHost):
             btn_layout = QHBoxLayout()
 
             load_btn = QPushButton("불러오기")
+            load_btn.setProperty("role", "primary")
 
             def load_selected():
                 if self._is_runtime_mutation_blocked("세션 불러오기"):
@@ -196,10 +197,11 @@ class MainWindowDatabaseDialogsHistoryMixin(MainWindowHost):
                 )
 
             load_btn.clicked.connect(load_selected)
-            btn_layout.addWidget(load_btn)
+            list_widget.itemDoubleClicked.connect(lambda _item: load_selected())
             load_btn.setEnabled(not self.is_running)
 
-            delete_btn = QPushButton("삭제")
+            delete_btn = QPushButton("삭제...")
+            delete_btn.setProperty("role", "danger")
 
             def delete_selected():
                 idx = list_widget.currentRow()
@@ -218,8 +220,10 @@ class MainWindowDatabaseDialogsHistoryMixin(MainWindowHost):
                 reply = QMessageBox.question(
                     dialog,
                     "삭제 확인",
-                    "선택한 세션을 삭제하시겠습니까?",
+                    "이 세션을 데이터베이스에서 삭제할까요? 되돌릴 수 없습니다.\n\n"
+                    f"{self._format_db_history_item(sessions[idx])}",
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
                 )
                 if reply != QMessageBox.StandardButton.Yes:
                     return
@@ -270,6 +274,8 @@ class MainWindowDatabaseDialogsHistoryMixin(MainWindowHost):
 
             more_btn.clicked.connect(load_more)
             btn_layout.addWidget(more_btn)
+            btn_layout.addStretch()
+            btn_layout.addWidget(load_btn)
 
             close_btn = QPushButton("닫기")
             close_btn.clicked.connect(dialog.reject)

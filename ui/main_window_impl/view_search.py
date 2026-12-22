@@ -292,6 +292,9 @@ class MainWindowViewSearchMixin(ViewSearchBase):
         self.search_frame.show()
         self.search_input.setFocus()
         self.search_input.selectAll()
+        # 닫을 때 결과를 비우므로 남아 있는 검색어로 다시 찾는다.
+        if self.search_input.text().strip() and not self.search_matches:
+            self._trigger_search_now()
 
     def _hide_search(self):
         self._cancel_runtime_search()
@@ -428,8 +431,8 @@ class MainWindowViewSearchMixin(ViewSearchBase):
         current = ", ".join(self.keywords)
         text, ok = QInputDialog.getText(
             self,
-            "하이라이트 키워드 설정",
-            "하이라이트할 키워드 (쉼표로 구분):",
+            "강조 키워드 설정",
+            "강조할 키워드 (쉼표로 구분):",
             text=current,
         )
 
@@ -440,7 +443,7 @@ class MainWindowViewSearchMixin(ViewSearchBase):
                 self.keyword_input.setText(", ".join(keywords))
                 self.keyword_input.blockSignals(False)
             self._rebuild_keyword_cache(keywords, update_settings=True, refresh=True)
-            self._show_toast(f"하이라이트 키워드 {len(keywords)}개 설정됨", "success")
+            self._show_toast(f"강조 키워드 {len(keywords)}개 설정됨", "success")
 
     def _rebuild_alert_keyword_cache(
         self, keywords: list, update_settings: bool = True
@@ -486,7 +489,7 @@ class MainWindowViewSearchMixin(ViewSearchBase):
                 break
         if matched is None:
             return None
-        self._show_toast(f"🔔 키워드 감지: {matched}", "warning", 5000)
+        self._show_toast(f"키워드 감지: {matched}", "warning", 5000)
         self._notify_keyword_outside_window(matched)
         return matched
 
@@ -522,7 +525,7 @@ class MainWindowViewSearchMixin(ViewSearchBase):
             try:
                 tray.showMessage(
                     Config.APP_NAME,
-                    f"🔔 키워드 감지: {keyword}",
+                    f"알림 키워드: {keyword}",
                     QSystemTrayIcon.MessageIcon.Warning,
                     5000,
                 )
@@ -561,7 +564,7 @@ class MainWindowViewSearchMixin(ViewSearchBase):
             return
         try:
             hits = self.__dict__.get("_alert_hits") or []
-            chip.setText(f"🔔 {len(hits)}")
+            chip.setText(f"{len(hits):,}")
             chip.setVisible(bool(hits))
         except Exception:
             pass
@@ -578,12 +581,12 @@ class MainWindowViewSearchMixin(ViewSearchBase):
             self._show_toast("알림 적중 이력이 없습니다.", "info")
             return
         dialog = QDialog(self)
-        dialog.setWindowTitle(f"🔔 알림 적중 이력 ({len(hits)}건)")
+        dialog.setWindowTitle(f"알림 적중 이력 ({len(hits)}건)")
         dialog.setMinimumSize(600, 400)
         layout = QVBoxLayout(dialog)
         list_widget = QListWidget()
         for hit in hits:
-            ts = hit.get("timestamp", "")
+            ts = str(hit.get("timestamp", "")).replace("T", " ")
             keyword = hit.get("keyword", "")
             text = str(hit.get("text", ""))[:80]
             prefix = f"[{ts}] " if ts else ""
@@ -593,8 +596,11 @@ class MainWindowViewSearchMixin(ViewSearchBase):
         move_btn = QPushButton("해당 자막으로 이동")
         clear_btn = QPushButton("이력 지우기")
         close_btn = QPushButton("닫기")
-        button_layout.addWidget(move_btn)
+        move_btn.setProperty("role", "primary")
+        clear_btn.setProperty("role", "danger")
         button_layout.addWidget(clear_btn)
+        button_layout.addStretch()
+        button_layout.addWidget(move_btn)
         button_layout.addWidget(close_btn)
         layout.addLayout(button_layout)
 

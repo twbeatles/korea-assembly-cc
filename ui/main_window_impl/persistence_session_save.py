@@ -161,7 +161,7 @@ class MainWindowPersistenceSessionSaveMixin(MainWindowHost):
 
             started = self._start_background_thread(background_save, "SessionSaveWorker")
             if started:
-                self._show_toast(f"💾 세션 저장 시작: {Path(path).name}", "info", 1500)
+                self._show_toast(f"세션 저장 시작: {Path(path).name}", "info", 1500)
                 return True
 
             self._session_save_in_progress = False

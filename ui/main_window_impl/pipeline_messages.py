@@ -616,14 +616,14 @@ class MainWindowPipelineMessagesMixin(PipelineMessagesBase):
                     or source_entries is not self.__dict__.get("subtitles")
                     or int(payload["snapshot_revision"]) != self._get_session_revision()
                 ):
-                    self._set_status("자막이 변경되어 이전 줄넘김 정리 결과를 적용하지 않았습니다.", "warning")
-                    self._show_toast("자막이 변경되었습니다. 줄넘김 정리를 다시 실행하세요.", "warning")
+                    self._set_status("자막이 변경되어 이전 문장 정리 결과를 적용하지 않았습니다.", "warning")
+                    self._show_toast("자막이 변경되었습니다. 문장 정리를 다시 실행하세요.", "warning")
                     return
                 new_subtitles = payload.get("subtitles", [])
                 old_count = int(payload.get("old_count", len(self.subtitles)) or 0)
                 if not isinstance(new_subtitles, list) or not new_subtitles:
-                    self._set_status("줄넘김 정리 결과가 비어 있어 적용하지 않았습니다.", "warning")
-                    self._show_toast("줄넘김 정리 결과가 비어 있습니다.", "warning")
+                    self._set_status("문장 정리 결과가 비어 있어 적용하지 않았습니다.", "warning")
+                    self._show_toast("문장 정리 결과가 비어 있습니다.", "warning")
                     return
                 logger.info(f"스마트 리플로우: {old_count} -> {len(new_subtitles)}")
                 self._store_destructive_undo_snapshot()
@@ -631,7 +631,7 @@ class MainWindowPipelineMessagesMixin(PipelineMessagesBase):
                 self._mark_session_dirty()
                 self._notify_destructive_undo_available()
                 self._set_status(
-                    f"줄넘김 정리 완료 ({old_count} -> {len(new_subtitles)})",
+                    f"문장 정리 완료 ({old_count}개 → {len(new_subtitles)}개)",
                     "success",
                 )
                 self._show_toast(f"정리 완료! ({len(new_subtitles)}개 문장)", "success")
@@ -640,8 +640,8 @@ class MainWindowPipelineMessagesMixin(PipelineMessagesBase):
                 self._reflow_in_progress = False
                 self._reflow_source_entries = None
                 err = data.get("error") if isinstance(data, dict) else str(data)
-                self._set_status(f"줄넘김 정리 실패: {err}", "error")
-                self._show_toast(f"줄넘김 정리 실패: {err}", "error", 4000)
+                self._set_status(f"문장 정리 실패: {err}", "error")
+                self._show_toast(f"문장 정리 실패: {err}", "error", 4000)
 
             elif msg_type == "subtitle_not_found":
                 if bool(self.__dict__.get("_is_stopping", False)):

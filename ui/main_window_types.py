@@ -12,7 +12,6 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QFrame,
-    QGroupBox,
     QLabel,
     QLineEdit,
     QMenu,
@@ -28,7 +27,7 @@ from core.models import CaptureSessionState, SubtitleEntry
 from core.timestamp_blocks import DisplayLayout
 from core.unconfirmed_fallback import UnconfirmedFallbackGate
 from ui.main_window_common import SearchMatch, WorkerQueueMessage
-from ui.widgets import CollapsibleGroupBox, ToastWidget
+from ui.widgets import ToastWidget
 
 __all__ = [
     "MainWindowHost",
@@ -275,8 +274,11 @@ if TYPE_CHECKING:
         tray_icon: QSystemTrayIcon
         preset_menu: QMenu
         top_header_container: Any
-        settings_group: CollapsibleGroupBox
-        stats_group: QGroupBox
+        settings_group: QFrame
+        settings_btn: QPushButton
+        stats_group: QFrame
+        _export_actions: list[QAction]
+        focus_view_action: QAction
         backup_timer: QTimer
         stats_timer: QTimer
         queue_timer: QTimer
@@ -699,7 +701,9 @@ if TYPE_CHECKING:
         def _show_exit_wait_escalation(self) -> bool: ...
         def _toggle_stats_panel(self) -> None: ...
         def _toggle_theme(self) -> None: ...
-        def _toggle_theme_from_button(self) -> None: ...
+        def _toggle_settings_panel(self) -> None: ...
+        def _set_settings_panel_visible(self, visible: bool) -> None: ...
+        def _sync_caption_empty_state(self) -> None: ...
         def _toggle_keep_browser_on_stop(self) -> None: ...
         def _toggle_confirm_escape_stop(self) -> None: ...
         def _set_confirm_escape_stop(self, enabled: bool) -> None: ...

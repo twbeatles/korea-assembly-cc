@@ -21,6 +21,7 @@ from ui.main_window_common import (
     datetime,
 )
 from ui.main_window_types import MainWindowHost
+from ui.widgets import set_state_property
 
 
 class MainWindowDatabaseDialogsSearchMixin(MainWindowHost):
@@ -172,28 +173,28 @@ class MainWindowDatabaseDialogsSearchMixin(MainWindowHost):
                 self._refresh_db_committee_cache()
 
             dialog = QDialog(self)
-            dialog.setWindowTitle("자막 검색")
+            dialog.setWindowTitle("저장된 자막 검색")
             dialog.setMinimumWidth(420)
             layout = QVBoxLayout(dialog)
 
-            layout.addWidget(QLabel("검색어:"))
+            layout.addWidget(QLabel("검색어"))
             query_edit = QLineEdit()
-            query_edit.setPlaceholderText("검색어 (필수)")
+            query_edit.setPlaceholderText("예: 추가경정예산")
             layout.addWidget(query_edit)
 
-            layout.addWidget(QLabel("위원회:"))
+            layout.addWidget(QLabel("위원회"))
             committee_combo = QComboBox()
             committee_combo.addItem("전체 위원회", "")
             for name in committees:
                 committee_combo.addItem(str(name), str(name))
             layout.addWidget(committee_combo)
 
-            layout.addWidget(QLabel("기간 (YYYY-MM-DD, 선택):"))
+            layout.addWidget(QLabel("저장한 날짜 (선택)"))
             date_row = QHBoxLayout()
             date_from_edit = QLineEdit()
-            date_from_edit.setPlaceholderText("시작일")
+            date_from_edit.setPlaceholderText("시작일 2026-01-01")
             date_to_edit = QLineEdit()
-            date_to_edit.setPlaceholderText("종료일")
+            date_to_edit.setPlaceholderText("종료일 2026-12-31")
             date_row.addWidget(date_from_edit)
             date_row.addWidget(QLabel("~"))
             date_row.addWidget(date_to_edit)
@@ -205,23 +206,65 @@ class MainWindowDatabaseDialogsSearchMixin(MainWindowHost):
             )
             layout.addWidget(include_previous_check)
 
+            error_label = QLabel("")
+            error_label.setObjectName("formError")
+            error_label.setWordWrap(True)
+            error_label.hide()
+            layout.addWidget(error_label)
+
+            def submit() -> None:
+                """잘못된 값이 있으면 창을 닫지 않고 고칠 칸을 알려 준다."""
+                checks = (
+                    (query_edit, "검색어를 입력하세요.", bool(query_edit.text().strip())),
+                    *(
+                        (
+                            edit,
+                            f"{label}은 2026-01-31처럼 입력하세요.",
+                            not edit.text().strip()
+                            or self._is_valid_search_date(edit.text().strip()),
+                        )
+                        for label, edit in (
+                            ("시작일", date_from_edit),
+                            ("종료일", date_to_edit),
+                        )
+                    ),
+                )
+                first_error = ""
+                for edit, message, valid in checks:
+                    set_state_property(edit, "invalid", "false" if valid else "true")
+                    if not valid and not first_error:
+                        first_error = message
+                        edit.setFocus()
+                start = date_from_edit.text().strip()
+                end = date_to_edit.text().strip()
+                if not first_error and start and end and start > end:
+                    first_error = "종료일이 시작일보다 빠릅니다."
+                    set_state_property(date_to_edit, "invalid", "true")
+                    date_to_edit.setFocus()
+                error_label.setText(first_error)
+                error_label.setVisible(bool(first_error))
+                if not first_error:
+                    dialog.accept()
+
             button_row = QHBoxLayout()
+            button_row.addStretch()
             search_btn = QPushButton("검색")
             search_btn.setDefault(True)
+            search_btn.setProperty("role", "primary")
             cancel_btn = QPushButton("취소")
             button_row.addWidget(search_btn)
             button_row.addWidget(cancel_btn)
             layout.addLayout(button_row)
 
-            search_btn.clicked.connect(dialog.accept)
+            search_btn.clicked.connect(submit)
             cancel_btn.clicked.connect(dialog.reject)
-            query_edit.returnPressed.connect(dialog.accept)
 
             # 비동기 위원회 목록이 도착하면 콤보를 채운다.
             self._db_search_form_state = {"combo": committee_combo}
 
             def clear_form_state(*_args: object) -> None:
-                if self.__dict__.get("_db_search_form_state", {}).get("combo") is committee_combo:
+                state = self.__dict__.get("_db_search_form_state") or {}
+                if state.get("combo") is committee_combo:
                     self._db_search_form_state = None
 
             try:
@@ -240,12 +283,6 @@ class MainWindowDatabaseDialogsSearchMixin(MainWindowHost):
             committee = committee_combo.currentData() or ""
             date_from = date_from_edit.text().strip()
             date_to = date_to_edit.text().strip()
-            for label, value in (("시작일", date_from), ("종료일", date_to)):
-                if value and not self._is_valid_search_date(value):
-                    self._show_toast(
-                        f"{label} 형식이 올바르지 않습니다 (YYYY-MM-DD).", "warning"
-                    )
-                    return None
             return query, {
                 "committee_name": str(committee),
                 "date_from": date_from,
@@ -326,7 +363,7 @@ class MainWindowDatabaseDialogsSearchMixin(MainWindowHost):
             dialog = QDialog(self)
             active_filters = dict(filters or {})
             summary = self._format_search_filter_summary(active_filters)
-            title = f"🔍 검색 결과 - '{query}'"
+            title = f"검색 결과 - '{query}'"
             if summary:
                 title += f" ({summary})"
             dialog.setWindowTitle(title)
@@ -348,8 +385,9 @@ class MainWindowDatabaseDialogsSearchMixin(MainWindowHost):
             layout.addWidget(status_label)
 
             button_layout = QHBoxLayout()
-            load_btn = QPushButton("세션 불러오기")
-            focus_btn = QPushButton("결과로 이동")
+            load_btn = QPushButton("세션만 불러오기")
+            focus_btn = QPushButton("이 자막으로 이동")
+            focus_btn.setProperty("role", "primary")
 
             def load_selected(highlight: bool) -> None:
                 if self._is_runtime_mutation_blocked(
@@ -384,8 +422,7 @@ class MainWindowDatabaseDialogsSearchMixin(MainWindowHost):
             focus_btn.clicked.connect(lambda: load_selected(True))
             load_btn.setEnabled(not self.is_running)
             focus_btn.setEnabled(not self.is_running)
-            button_layout.addWidget(load_btn)
-            button_layout.addWidget(focus_btn)
+            list_widget.itemDoubleClicked.connect(lambda _item: load_selected(True))
 
             more_btn = QPushButton("더 보기")
 
@@ -430,6 +467,9 @@ class MainWindowDatabaseDialogsSearchMixin(MainWindowHost):
 
             more_btn.clicked.connect(load_more)
             button_layout.addWidget(more_btn)
+            button_layout.addStretch()
+            button_layout.addWidget(load_btn)
+            button_layout.addWidget(focus_btn)
 
             close_btn = QPushButton("닫기")
             close_btn.clicked.connect(dialog.reject)

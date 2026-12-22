@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 from core.config import Config
 from core.live_list import build_live_list_url, parse_live_list_payload
 from core.recovery_candidates import RecoveryCandidate
+from ui.themes import get_palette
 
 __all__ = [
     "LiveBroadcastDialog",
@@ -117,11 +118,8 @@ class LiveBroadcastDialog(QDialog):
         layout = QVBoxLayout(self)
 
         header_layout = QHBoxLayout()
-        title_label = QLabel("현재 / 종료 생중계 목록")
-        font = title_label.font()
-        font.setPointSize(12)
-        font.setBold(True)
-        title_label.setFont(font)
+        title_label = QLabel("수집할 중계를 고르세요")
+        title_label.setObjectName("dialogTitle")
         header_layout.addWidget(title_label)
         header_layout.addStretch()
 
@@ -131,31 +129,33 @@ class LiveBroadcastDialog(QDialog):
         layout.addLayout(header_layout)
 
         self.tree = QTreeWidget()
-        self.tree.setHeaderLabels(["상태", "위원회/회의명", "시작 시간", "xcode"])
-        self.tree.setColumnWidth(0, 80)
+        self.tree.setHeaderLabels(["상태", "위원회·회의", "시작", "xcode"])
+        self.tree.setRootIsDecorated(False)
+        self.tree.setColumnWidth(0, 100)
         self.tree.setColumnWidth(1, 400)
         self.tree.setColumnWidth(2, 100)
         self.tree.setColumnHidden(3, True)
         self.tree.itemDoubleClicked.connect(self.accept_selection)
-        layout.addWidget(self.tree)
-
         self.msg_label = QLabel("목록을 불러오는 중...")
         self.msg_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.msg_label)
+        layout.addWidget(self.tree, 1)
 
         btn_box = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        ok_button = btn_box.button(QDialogButtonBox.StandardButton.Ok)
+        ok_button.setText("이 중계 선택")
+        ok_button.setProperty("role", "primary")
+        ok_button.setEnabled(False)
+        self.tree.currentItemChanged.connect(
+            lambda current, _previous: ok_button.setEnabled(current is not None)
         )
         btn_box.accepted.connect(self.accept_selection)
         btn_box.rejected.connect(self.reject)
         layout.addWidget(btn_box)
 
-        self.setStyleSheet(
-            """
-            QTreeWidget::item { padding: 5px; }
-            QTreeWidget::item:selected { background-color: #3b82f6; color: white; }
-            """
-        )
+        self._palette = get_palette(bool(getattr(parent, "is_dark_theme", True)))
         self.sig_fetch_done.connect(self._on_fetch_done)
         self._start_auto_refresh_timer()
         QTimer.singleShot(100, self.load_broadcasts)
@@ -224,9 +224,10 @@ class LiveBroadcastDialog(QDialog):
             return
 
         self._abort_active_reply()
-        self.tree.clear()
-        self.msg_label.setText("데이터 조회 중...")
-        self.msg_label.show()
+        # 자동 새로고침 때 보던 목록과 선택이 사라지지 않게 새 결과가 올 때까지 둔다.
+        if self.tree.topLevelItemCount() == 0:
+            self.msg_label.setText("목록을 불러오는 중...")
+            self.msg_label.show()
         self.refresh_btn.setEnabled(False)
         self._fetch_request_token += 1
         request_token = self._fetch_request_token
@@ -267,7 +268,7 @@ class LiveBroadcastDialog(QDialog):
             finalize(
                 {
                     "ok": False,
-                    "error": f"응답 시간 초과 ({Config.LIVE_LIST_REQUEST_TIMEOUT_MS}ms)",
+                    "error": f"{Config.LIVE_LIST_REQUEST_TIMEOUT_MS / 1000:g}초 동안 응답이 없습니다",
                     "error_type": "timeout",
                 }
             )
@@ -293,6 +294,12 @@ class LiveBroadcastDialog(QDialog):
         timeout_timer.timeout.connect(handle_timeout)
         timeout_timer.start(Config.LIVE_LIST_REQUEST_TIMEOUT_MS)
 
+    @staticmethod
+    def _broadcast_key(data: object) -> tuple[str, str] | None:
+        if not isinstance(data, dict):
+            return None
+        return str(data.get("xcode", "")), str(data.get("xcgcd", ""))
+
     def _on_fetch_done(self, request_token: int, payload):
         """live_list fetch 완료 콜백 (UI 스레드)."""
         if self._is_closing or request_token != self._fetch_request_token:
@@ -316,8 +323,19 @@ class LiveBroadcastDialog(QDialog):
                 self.msg_label.setText(f"조회 시간 초과: {err}")
             else:
                 self.msg_label.setText(f"조회 실패: {err}")
+            retry_hint = "새로고침을 눌러 다시 시도하세요."
+            if self.tree.topLevelItemCount() > 0:
+                retry_hint = "아래는 이전에 받은 목록입니다. " + retry_hint
+            self.msg_label.setText(f"{self.msg_label.text()}\n{retry_hint}")
+            self.msg_label.show()
             return
 
+        previous = self.tree.currentItem()
+        previous_data = (
+            previous.data(0, Qt.ItemDataRole.UserRole) if previous is not None else None
+        )
+        previous_key = self._broadcast_key(previous_data)
+        self.tree.clear()
         result = payload.get("result") or []
         dropped_rows = int(payload.get("dropped_rows", 0) or 0)
         if not result:
@@ -368,18 +386,26 @@ class LiveBroadcastDialog(QDialog):
                 font = item_widget.font(0)
                 font.setBold(True)
                 item_widget.setFont(0, font)
-                item_widget.setForeground(0, QColor("#ef4444"))
+                item_widget.setForeground(0, QColor(self._palette["state_error"]))
                 item_widget.setFont(1, font)
             else:
                 for column in range(4):
-                    item_widget.setForeground(column, QColor("gray"))
+                    item_widget.setForeground(column, QColor(self._palette["text_muted"]))
             if not can_build_url:
                 item_widget.setToolTip(1, "현재 생중계 URL을 만들 수 없습니다.")
                 for column in range(4):
-                    item_widget.setForeground(column, QColor("#9ca3af"))
+                    item_widget.setForeground(column, QColor(self._palette["btn_disabled_text"]))
 
             self.tree.addTopLevelItem(item_widget)
             added += 1
+            # 보던 항목을 유지하고, 처음 열 때는 첫 생중계를 골라 둔다.
+            if self._broadcast_key(item) == previous_key or (
+                previous_key is None
+                and xstat == "1"
+                and can_build_url
+                and self.tree.currentItem() is None
+            ):
+                self.tree.setCurrentItem(item_widget)
 
         if added == 0:
             self.msg_label.setText("표시할 생중계 항목이 없습니다.")

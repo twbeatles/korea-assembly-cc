@@ -8,12 +8,15 @@ from ui.main_window_common import (
     DARK_THEME,
     LIGHT_THEME,
     Config,
+    QColor,
     QKeySequence,
     QShortcut,
     ToastWidget,
     set_state_property,
 )
+from ui.icons import refresh_icons, set_button_icon
 from ui.main_window_types import MainWindowHost
+from ui.themes import get_palette
 
 _STATUS_ICONS = {
     "info": "ℹ️",
@@ -47,7 +50,20 @@ class MainWindowUIThemeStatusMixin(MainWindowHost):
             # 컴포넌트별 색상은 themes.py의 objectName 기반 QSS 규칙이
             # 두 테마 모두에 정의돼 있어 자동으로 다시 칠해진다.
             self.setStyleSheet(DARK_THEME if self.is_dark_theme else LIGHT_THEME)
-            self.theme_action.setText("라이트 테마" if self.is_dark_theme else "다크 테마")
+            palette = get_palette(self.is_dark_theme)
+            target = "라이트 테마로 전환" if self.is_dark_theme else "다크 테마로 전환"
+            self.theme_action.setText(target)
+            self.theme_toggle_btn.setToolTip(f"{target} (Ctrl+T)")
+            self.theme_toggle_btn.setAccessibleName(target)
+            set_button_icon(
+                self.theme_toggle_btn, "sun" if self.is_dark_theme else "moon", palette
+            )
+            refresh_icons(self, palette)
+
+            # 시각 표시 색은 문서에 직접 들어가므로 이미 그린 자막도 다시 그린다.
+            self._timestamp_fmt.setForeground(QColor(palette["text_muted"]))
+            if self._last_rendered_count > 0:
+                self._refresh_text_full()
 
             # 토스트는 자식 위젯이 아니므로 스타일시트가 전파되지 않는다.
             # 현재 떠 있는 토스트만 새 테마에 맞춰 갱신한다.
@@ -154,8 +170,8 @@ class MainWindowUIThemeStatusMixin(MainWindowHost):
             # 만료된 토스트 정리
             self.active_toasts = [t for t in self.active_toasts if t.isVisible()]
 
-            # 새 토스트 y 위치 계산 (기존 토스트 아래에 배치)
-            y_offset = 10
+            # 자막 본문 위쪽에 띄워 주소·시작 버튼을 가리지 않는다 (여러 개면 아래로 쌓는다)
+            y_offset = self.main_splitter.y() + 12
             for toast in self.active_toasts:
                 y_offset += toast.height() + 5
 
@@ -255,9 +271,10 @@ class MainWindowUIThemeStatusMixin(MainWindowHost):
                 return
             count = self._get_global_subtitle_count()
             chars = self._get_global_total_chars()
-            rendered = f"📝 {count}문장 | {chars:,}자"
+            rendered = f"{count:,}문장 · {chars:,}자"
             if count_label.text() != rendered:
                 count_label.setText(rendered)
+            self._sync_caption_empty_state()
 
 
     def _update_count_label(self):
@@ -304,10 +321,12 @@ class MainWindowUIThemeStatusMixin(MainWindowHost):
             """자막 영역 폰트 크기 변경"""
             size = max(Config.MIN_FONT_SIZE, min(size, Config.MAX_FONT_SIZE))
             self.font_size = size
+            # 전역 QSS의 font-size는 setFont보다 우선하므로 템플릿에 두지 않는다.
             font = self.subtitle_text.font()
             font.setPointSize(size)
             self.subtitle_text.setFont(font)
-            self._save_setting_value("font_size", size, context="글자 크기 설정 저장")
+            self.preview_label.setFont(font)
+            self._save_setting_value("caption_font_size", size, context="글자 크기 설정 저장")
 
 
     def _adjust_font_size(self, delta: int):

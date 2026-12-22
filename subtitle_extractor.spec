@@ -34,7 +34,7 @@ from pathlib import Path
 block_cipher = None
 
 
-def _load_version_from_readme(default: str = "16.15.4") -> str:
+def _load_version_from_readme(default: str = "16.16.0") -> str:
     spec_path = Path(globals().get("__file__", "subtitle_extractor.spec")).resolve()
     readme_path = spec_path.parent / "README.md"
     try:
@@ -212,6 +212,8 @@ HIDDEN_IMPORTS = [
     'ui.themes_impl.api',
     'ui.themes_impl.palettes',
     'ui.themes_impl.template',
+    'ui.icons',
+    'ui.qt_translation',
     'ui.widgets',
     'win32com',
     'win32com.client',
@@ -232,7 +234,7 @@ a = Analysis(
     # url_history.json / committee_presets.json / logs / sessions / backups / .pytest_tmp 는 런타임 또는 workspace temp
     # 산출물이라 frozen 번들에 포함하지 않는다.
     # typings/ 는 pyright/Pylance 전용 로컬 stub이므로 frozen 번들에는 포함하지 않는다.
-    datas=[('README.md', '.'), ('assets/icon.ico', 'assets'), ('assets/hwpx', 'assets/hwpx')],
+    datas=[('README.md', '.'), ('assets/icon.ico', 'assets'), ('assets/hwpx', 'assets/hwpx'), ('assets/ui', 'assets/ui')],
     hiddenimports=HIDDEN_IMPORTS + ['sqlite3'],
     hookspath=[],
     hooksconfig={},

@@ -260,8 +260,8 @@ class MainWindowRuntimeLifecycleExtractionMixin(RuntimeLifecycleBase):
             self.stats_timer.start(Config.STATS_UPDATE_INTERVAL)
             self.backup_timer.start(Config.AUTO_BACKUP_INTERVAL)
 
-            if self.top_header_container.isVisible():
-                self._toggle_top_header()
+            # 수집 중에는 설정을 접어 자막 영역을 넓힌다. _reset_ui가 되돌린다.
+            self._set_settings_panel_visible(False)
 
         except Exception as e:
             logger.exception(f"시작 오류: {e}")

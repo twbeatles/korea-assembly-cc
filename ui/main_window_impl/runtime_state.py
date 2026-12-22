@@ -53,8 +53,16 @@ class MainWindowRuntimeStateMixin(RuntimeStateBase):
         super().__init__()
         self.setWindowTitle(f"{Config.APP_NAME} v{Config.VERSION}")
         self.setWindowIcon(QIcon(Config.get_resource_path("assets/icon.ico")))
-        self.setMinimumSize(1100, 750)
-        self.resize(1200, 800)
+        self.setMinimumSize(880, 600)
+        screen = self.screen()
+        available = screen.availableGeometry() if screen is not None else None
+        if available is None:
+            self.resize(1200, 800)
+        else:
+            # 제목 표시줄까지 화면 안에 들어오도록 작업 영역보다 조금 작게 연다.
+            self.resize(
+                min(1200, available.width() - 40), min(800, available.height() - 60)
+            )
 
         if Config.SETTINGS_INI_PATH:
             self.settings = QSettings(
@@ -64,8 +72,9 @@ class MainWindowRuntimeStateMixin(RuntimeStateBase):
         else:
             self.settings = QSettings("AssemblySubtitle", "Extractor")
         self.is_dark_theme = self.settings.value("dark_theme", True, type=bool)
+        # 이전 "font_size" 키는 화면에 반영되지 않던 값이라 읽지 않는다.
         self.font_size = self.settings.value(
-            "font_size", Config.DEFAULT_FONT_SIZE, type=int
+            "caption_font_size", Config.DEFAULT_FONT_SIZE, type=int
         )
         self.minimize_to_tray = self.settings.value(
             "minimize_to_tray", False, type=bool

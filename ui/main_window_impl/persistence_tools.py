@@ -19,14 +19,14 @@ from core.resource_budget import ResourceBudget, ResourceBudgetLimits, ResourceL
 class MainWindowPersistenceToolsMixin(MainWindowHost):
 
     def _clean_newlines(self):
-            """줄넘김 정리: 문장 부호 분리 및 병합 (스마트 리플로우)"""
-            if self._is_runtime_mutation_blocked("줄넘김 정리"):
+            """문장 정리: 문장 부호 분리 및 병합 (스마트 리플로우)"""
+            if self._is_runtime_mutation_blocked("문장 정리"):
                 return
             if self._is_background_shutdown_active():
-                self._show_toast("종료 중이라 줄넘김 정리를 시작할 수 없습니다.", "warning")
+                self._show_toast("종료 중이라 문장 정리를 시작할 수 없습니다.", "warning")
                 return
             if bool(self.__dict__.get("_reflow_in_progress", False)):
-                self._show_toast("이미 줄넘김 정리가 진행 중입니다.", "info")
+                self._show_toast("이미 문장 정리가 진행 중입니다.", "info")
                 return
 
             def continue_reflow() -> None:
@@ -39,13 +39,12 @@ class MainWindowPersistenceToolsMixin(MainWindowHost):
 
                 reply = QMessageBox.question(
                     self,
-                    "줄넘김 정리 (Smart Reflow)",
-                    "자막 재정렬을 수행하시겠습니까?\n\n"
-                    "기능:\n"
-                    "1. 텍스트 내 타임스탬프([HH:MM:SS])를 감지하여 분리\n"
-                    "2. 문장 부호(. ? !) 기준으로 줄 바꿈\n"
-                    "3. 끊어진 문장 병합\n\n"
-                    "(완료 후 Ctrl+Z로 되돌릴 수 있습니다.)",
+                    "문장 정리",
+                    "수집한 자막을 문장 단위로 다시 나눌까요?\n\n"
+                    "• 본문 속 시각 표시([HH:MM:SS])를 기준으로 나눕니다.\n"
+                    "• 문장 부호(. ? !) 뒤에서 줄을 바꿉니다.\n"
+                    "• 끊어진 문장은 이어 붙입니다.\n\n"
+                    "직후에는 Ctrl+Z로 되돌릴 수 있습니다.",
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 )
                 if reply == QMessageBox.StandardButton.No:
@@ -54,7 +53,7 @@ class MainWindowPersistenceToolsMixin(MainWindowHost):
                 old_count = len(prepared_entries)
                 self._reflow_source_entries = source_entries
                 self._reflow_in_progress = True
-                self._set_status("줄넘김 정리 중...", "running")
+                self._set_status("문장 정리 중...", "running")
 
                 def background_reflow():
                     try:
@@ -75,12 +74,12 @@ class MainWindowPersistenceToolsMixin(MainWindowHost):
                 if not started:
                     self._reflow_in_progress = False
                     self._reflow_source_entries = None
-                    self._set_status("줄넘김 정리 시작 거부 (종료 중)", "warning")
-                    self._show_toast("종료 중이라 줄넘김 정리를 시작할 수 없습니다.", "warning")
+                    self._set_status("문장 정리 시작 거부 (종료 중)", "warning")
+                    self._show_toast("종료 중이라 문장 정리를 시작할 수 없습니다.", "warning")
                     return
-                self._show_toast("줄넘김 정리 시작...", "info", 1500)
+                self._show_toast("문장 정리 시작...", "info", 1500)
 
-            self._run_after_full_session_hydrated("줄넘김 정리", continue_reflow)
+            self._run_after_full_session_hydrated("문장 정리", continue_reflow)
 
     def _merge_sessions(
             self,

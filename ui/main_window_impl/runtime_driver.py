@@ -23,6 +23,7 @@ from core.timestamp_blocks import (
     normalize_block_interval,
 )
 from ui.main_window_impl.contracts import RuntimeHost
+from ui.widgets import set_state_property
 
 
 RuntimeBase = RuntimeHost if TYPE_CHECKING else object
@@ -127,15 +128,15 @@ class MainWindowRuntimeDriverMixin(RuntimeBase):
         status = str(self.__dict__.get("_realtime_save_status", "inactive") or "inactive")
         path = str(self.__dict__.get("_realtime_save_path", "") or "")
         if status == "active":
-            label.setText("💾 실시간 저장 중")
+            label.setText("실시간 저장 중")
             label.setToolTip(path or "실시간 저장이 정상 동작 중입니다.")
-            label.setStyleSheet("color: #3fb950; background: transparent; border: none;")
+            set_state_property(label, "statusType", "success")
             label.show()
             return
         if status == "failed":
             label.setText("⚠️ 실시간 저장 실패")
             label.setToolTip(path or "실시간 저장이 실패하여 현재 실행에서 중단되었습니다.")
-            label.setStyleSheet("color: #d29922; background: transparent; border: none;")
+            set_state_property(label, "statusType", "warning")
             label.show()
             return
         if label.isVisible():
@@ -177,13 +178,13 @@ class MainWindowRuntimeDriverMixin(RuntimeBase):
         if not db_available:
             label.setText("⚠️ DB 비활성")
             label.setToolTip(tooltip)
-            label.setStyleSheet("color: #ff9800; background: transparent; border: none;")
+            set_state_property(label, "statusType", "warning")
             label.show()
             return
         if not fts_available:
             label.setText("⚠️ DB 제한 모드")
             label.setToolTip(tooltip)
-            label.setStyleSheet("color: #d29922; background: transparent; border: none;")
+            set_state_property(label, "statusType", "warning")
             label.show()
             return
         if label.isVisible():
@@ -374,7 +375,7 @@ class MainWindowRuntimeDriverMixin(RuntimeBase):
                 self._mark_session_dirty()
             else:
                 self._clear_session_dirty()
-            self._show_toast("마지막 파괴적 변경을 되돌렸습니다.", "success", 2500)
+            self._show_toast("마지막 변경을 되돌렸습니다.", "success", 2500)
             return True
         finally:
             self._restoring_destructive_undo = False

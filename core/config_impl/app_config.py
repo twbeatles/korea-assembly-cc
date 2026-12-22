@@ -263,9 +263,11 @@ class Config:
     }
     
     # 폰트 설정
-    DEFAULT_FONT_SIZE = 14
+    DEFAULT_FONT_SIZE = 12
     MIN_FONT_SIZE = 10
     MAX_FONT_SIZE = 24
+    CAPTION_LINE_HEIGHT_PERCENT = 118  # 자막 본문 줄 간격(%)
+    CAPTION_PARAGRAPH_GAP = 10  # 자막 문단 사이 간격(px)
     
     # 연결 상태 모니터링 (#30)
     CONNECTION_CHECK_INTERVAL = 5000   # 연결 상태 체크 간격 (ms)

@@ -252,7 +252,7 @@ def test_merge_dialog_rejects_partial_result_and_preserves_session(qt_window, tm
     monkeypatch.setattr(dialogs.QMessageBox, "warning", lambda *args: errors.append(args))
     def execute(dialog):
         buttons = {button.text(): button for button in dialog.findChildren(QPushButton)}
-        buttons["➕ 파일 추가"].click()
+        buttons["파일 추가..."].click()
         buttons["병합 실행"].click()
         return 0
     monkeypatch.setattr(dialogs.QDialog, "exec", execute)

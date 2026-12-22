@@ -193,7 +193,7 @@ class MainWindowUIHistoryPresetsMixin(MainWindowHost):
     ) -> tuple[tuple[str, str] | None, str | None]:
             normalized_name = str(name or "").strip()
             if len(normalized_name) > int(Config.MAX_PRESET_NAME_LENGTH):
-                return None, "Preset name is too long."
+                return None, "프리셋 이름이 너무 깁니다."
             if not normalized_name:
                 return None, "프리셋 이름이 비어 있습니다."
 
@@ -223,10 +223,9 @@ class MainWindowUIHistoryPresetsMixin(MainWindowHost):
 
             if ok:
                 self._add_to_history(url, tag.strip())
-                _ui_public().QMessageBox.information(
-                    self,
-                    "성공",
-                    f"태그가 설정되었습니다: [{tag}]" if tag else "태그가 제거되었습니다.",
+                self._show_toast(
+                    f"태그를 붙였습니다: {tag.strip()}" if tag.strip() else "태그를 지웠습니다.",
+                    "success",
                 )
 
 
@@ -332,12 +331,12 @@ class MainWindowUIHistoryPresetsMixin(MainWindowHost):
             # 사용자 정의 프리셋이 있으면 구분선 추가
             if self.custom_presets:
                 self.preset_menu.addSeparator()
-                section_action = QAction("── 사용자 정의 ──", self)
+                section_action = QAction("사용자 정의", self)
                 section_action.setEnabled(False)
                 self.preset_menu.addAction(section_action)
 
                 for name, url in self.custom_presets.items():
-                    action = QAction(f"⭐ {name}", self)
+                    action = QAction(name, self)
                     action.setData(url)
                     action.triggered.connect(
                         lambda checked, u=url, n=name: self._select_preset(u, n)
@@ -346,20 +345,20 @@ class MainWindowUIHistoryPresetsMixin(MainWindowHost):
 
             # 관리 메뉴
             self.preset_menu.addSeparator()
-            add_action = QAction("➕ 프리셋 추가...", self)
+            add_action = QAction("프리셋 추가...", self)
             add_action.triggered.connect(self._add_custom_preset)
             self.preset_menu.addAction(add_action)
 
-            edit_action = QAction("✏️ 프리셋 관리...", self)
+            edit_action = QAction("프리셋 관리...", self)
             edit_action.triggered.connect(self._manage_presets)
             self.preset_menu.addAction(edit_action)
 
             self.preset_menu.addSeparator()
-            export_action = QAction("📤 프리셋 내보내기...", self)
+            export_action = QAction("프리셋 내보내기...", self)
             export_action.triggered.connect(self._export_presets)
             self.preset_menu.addAction(export_action)
 
-            import_action = QAction("📥 프리셋 가져오기...", self)
+            import_action = QAction("프리셋 가져오기...", self)
             import_action.triggered.connect(self._import_presets)
             self.preset_menu.addAction(import_action)
 
@@ -417,7 +416,7 @@ class MainWindowUIHistoryPresetsMixin(MainWindowHost):
                     self,
                     "프리셋 관리",
                     "사용자 정의 프리셋이 없습니다.\n\n"
-                    "'➕ 프리셋 추가'를 통해 새 프리셋을 추가하세요.",
+                    "'프리셋 추가'를 통해 새 프리셋을 추가하세요.",
                 )
                 return
 

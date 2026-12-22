@@ -220,7 +220,7 @@ def test_alert_history_records_and_moves(monkeypatch: Any) -> None:
     for keyword in ("특검", "예산", "법안"):
         MainWindow._record_alert_hit(win, entry_id, keyword, f"{keyword} 본문")
 
-    assert chip.text == "🔔 3"
+    assert chip.text == "3"
     assert chip.visible is True
     MainWindow._move_to_alert_hit(
         win, {"entry_id": entry_id, "keyword": "특검", "text": "특검 본문"}
@@ -229,7 +229,7 @@ def test_alert_history_records_and_moves(monkeypatch: Any) -> None:
 
     MainWindow._clear_alert_history(win)
     assert win._alert_hits == []
-    assert chip.text == "🔔 0"
+    assert chip.text == "0"
 
 
 def _stub_auto_save_env(monkeypatch: Any, tmp_path: Any, dirty: bool = True) -> dict:

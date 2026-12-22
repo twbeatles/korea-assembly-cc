@@ -41,7 +41,7 @@ class MainWindowDatabaseDialogsStatsMergeMixin(MainWindowHost):
 
     def _show_db_stats_dialog(self, stats: dict) -> None:
             msg = f"""
-    <h2>📊 데이터베이스 통계</h2>
+    <h2>데이터베이스 통계</h2>
     <table>
     <tr><td><b>총 세션 수:</b></td><td>{stats.get("total_sessions", 0):,}개</td></tr>
     <tr><td><b>총 자막 수:</b></td><td>{stats.get("total_subtitles", 0):,}개</td></tr>
@@ -56,7 +56,7 @@ class MainWindowDatabaseDialogsStatsMergeMixin(MainWindowHost):
             if self._is_runtime_mutation_blocked("세션 병합"):
                 return
             dialog = QDialog(self)
-            dialog.setWindowTitle("📎 자막 병합")
+            dialog.setWindowTitle("세션 파일 병합")
             dialog.setMinimumSize(600, 500)
 
             layout = QVBoxLayout(dialog)
@@ -72,7 +72,7 @@ class MainWindowDatabaseDialogsStatsMergeMixin(MainWindowHost):
             # 파일 추가/제거 버튼
             file_btn_layout = QHBoxLayout()
 
-            add_btn = QPushButton("➕ 파일 추가")
+            add_btn = QPushButton("파일 추가...")
 
             def add_files():
                 paths, _ = QFileDialog.getOpenFileNames(
@@ -86,7 +86,7 @@ class MainWindowDatabaseDialogsStatsMergeMixin(MainWindowHost):
             add_btn.clicked.connect(add_files)
             file_btn_layout.addWidget(add_btn)
 
-            remove_btn = QPushButton("➖ 선택 제거")
+            remove_btn = QPushButton("선택 제거")
 
             def remove_files():
                 for item in file_list.selectedItems():
@@ -120,6 +120,8 @@ class MainWindowDatabaseDialogsStatsMergeMixin(MainWindowHost):
             btn_layout = QHBoxLayout()
 
             merge_btn = QPushButton("병합 실행")
+            merge_btn.setProperty("role", "primary")
+            btn_layout.addStretch()
 
             def do_merge():
                 if len(file_paths) < 2:
@@ -158,7 +160,7 @@ class MainWindowDatabaseDialogsStatsMergeMixin(MainWindowHost):
                         "기존 자막 처리",
                         f"현재 {self._get_global_subtitle_count()}개의 자막이 있습니다.\n\n"
                         "기존 자막을 병합 결과에 포함하시겠습니까?\n"
-                        "(Yes: 포함하여 병합 / No: 기존 자막 무시하고 파일들만 병합)",
+                        "(예: 포함하여 병합 / 아니요: 선택한 파일들만 병합)",
                         QMessageBox.StandardButton.Yes
                         | QMessageBox.StandardButton.No
                         | QMessageBox.StandardButton.Cancel,

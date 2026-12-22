@@ -112,7 +112,7 @@ class MainWindowPersistenceExportsDispatchMixin(MainWindowHost):
                 return
 
             # 저장 시작 알림 (즉시)
-            self._show_toast(f"💾 저장 중... ({Path(path).name})", "info", 1500)
+            self._show_toast(f"저장 중... ({Path(path).name})", "info", 1500)
 
     def _get_accumulated_text(self):
             with self.subtitle_lock:
