@@ -79,7 +79,7 @@ class MainWindowUITrayMixin(MainWindowHost):
 
     def _quit_from_tray(self):
             """트레이에서 완전 종료"""
-            self.minimize_to_tray = False  # 트레이 최소화 비활성화
+            self._quit_requested = True
             self.close()
 
 

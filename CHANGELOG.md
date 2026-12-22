@@ -2,6 +2,20 @@
 
 이 파일이 버전별 변경 메모의 단일 원본이다. `AGENTS.md` §6은 최신 항목 요약만 두고, `README.md` 변경 이력은 최신 항목 + 이 파일 링크만 둔다. `README.md` 첫 줄 버전이 `Config.VERSION`의 원천이다.
 
+## v16.15.4 (2026-12-22) — PROJECT_AUDIT(2026-12-22) 후속
+- **ISSUE-001** 중지 신호(`stop_event`)를 run마다 새로 만들고 worker 스레드에 묶는다. Chrome 시작 중에 중지하고 다시 시작해도 이전 worker가 되살아나지 않는다. 중지된 worker의 driver는 등록하지 않고 바로 정리한다(`_register_worker_driver`). 이전 Chrome 정리가 남아 있으면 안내한다(G-3).
+- **ISSUE-002** 페이지 이동의 일시적 네트워크 오류(DNS·연결 거부·시간 초과 등)와 renderer 시간 초과를 재시도한다(`_navigate_driver`). 인증서 오류와 잘못된 요청은 재시도하지 않는다.
+- **ISSUE-003** 종료 의사를 1회성 `_quit_requested`로 구분한다. 트레이 옵션을 켠 채 "저장 후 종료"를 골라도 앱이 끝나고, 취소해도 트레이 설정이 바뀌지 않는다.
+- **ISSUE-004** 저장 확인 창과 DB 병합 안내가 파일로 옮겨진 자막까지 포함한 전체 수를 표시한다.
+- **ISSUE-005** HWP 저장 재시도는 수집 중지가 아니라 앱 종료일 때만 그만둔다.
+- **G-1** 10분(`Config.CAPTION_IDLE_NOTICE_SECONDS`) 동안 새 자막이 없으면 생중계 목록으로 방송 상태를 확인해 알린다. 자동으로 중지하지 않는다.
+- **H-1** 재연결 뒤 같은 행 번호에 다른 문장이 오면 기존 자막을 덮어쓰지 않고 새 발언으로 저장한다. 재연결 뒤 첫 행 묶음은 전체 히스토리와 비교해 중복을 막는다.
+- **H-2** 복구 후보 탐색이 한도를 넘으면 전체 실패 대신 최근 후보 일부를 보여 주고 알린다.
+- **H-3** DB 세션 자막을 읽을 때 묶음마다 잠금을 푼다. 읽는 도중 세션이 삭제되면 일부만 돌려주지 않고 실패한다.
+- **수집** 인식 중인 자막 줄이 있으면 container fallback을 최대 60초 미루어, 시작 직후 미완성 문장이 저장되지 않게 한다(`75958c5`, Chrome 정합).
+- **회귀**: `tests/test_audit_followup_20261222.py` 30건. 전체 pytest 923 passed·2 skipped·1 xfailed, pyright 0 errors.
+- **의존성** PySide6 6.12.1, selenium 4.55.0, pytest 9.2.0, cryptography 51.0.1(ARM64는 46.0.3 유지).
+
 ## v16.15.3 (2026-12-14) — PROJECT_AUDIT(2026-12-14) 후속
 - **ISSUE-001** undo 스냅샷에 저장 기준 revision(`saved_revision`)을 기록하고, 스냅샷 이후 저장이 있었으면 복원 후 dirty로 둔다. 저장 후 되돌린 내용이 저장 확인 없이 버려지던 경로를 막는다.
 - **ISSUE-002** worker 자체 종료(`error`·`finished`·`subtitle_not_found`)에서도 E-4 자동 저장을 모달보다 먼저 호출한다(`_auto_save_after_terminal_capture`, 기존 가드 재사용, 중지 중 메시지는 제외).

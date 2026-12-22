@@ -84,7 +84,10 @@ class MainWindowPersistenceSessionDeferredMixin(MainWindowHost):
                 return True
 
             prepared_entries = self._build_persistent_entries_snapshot()
-            subtitle_count = len(prepared_entries)
+            # 파일로 옮겨진 자막도 저장 대상이므로 함께 센다.
+            subtitle_count = len(prepared_entries) + int(
+                self.__dict__.get("_runtime_archived_count", 0) or 0
+            )
             action_label = str(action_name or "작업").strip() or "작업"
 
             if subtitle_count > 0:

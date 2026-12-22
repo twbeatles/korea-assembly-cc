@@ -77,7 +77,7 @@
 
 ### 4.1 스레드 안전성
 1. **Queue 통신**: capture worker 메시지는 `MainWindowMessageQueue(maxsize=500)`, 세션/DB/저장 등 control-plane 메시지는 `AppControlMessageQueue(maxsize=200)`로 분리. `_clear_message_queue()`는 worker 큐만 비우고 control 큐는 기본 유지
-2. **stop_event**: 스레드 종료는 `threading.Event()` 사용 (빠른 응답성 보장)
+2. **stop_event**: 스레드 종료는 `threading.Event()` 사용 (빠른 응답성 보장). run마다 새 event를 만들며 `clear()`로 재사용하지 않는다. worker 경로에서는 `self.stop_event` 대신 `_worker_stop_event()`를 쓰고, driver는 `_register_worker_driver()`로 등록한다
 3. **타이머 기반 업데이트**: 통계 및 상태 업데이트는 `QTimer` 사용 (자막 처리는 실시간)
 4. **driver lifecycle**: `self.driver` 접근은 `_driver_lock`과 identity helper를 통해서만 수행
 5. **subtitle_lock**: 자막 리스트 접근 시 `threading.Lock()` 사용, 단 파일 I/O/토스트/UI refresh는 락 밖에서 처리
@@ -112,7 +112,7 @@ Raw Text(Observer/폴링) → preview 메시지 → _prepare_preview_raw(정규�
 
 ### 4.3 예외 처리
 - 파일 I/O는 모두 `try-except`로 보호
-- 수집 루프의 WebDriver 단절과 최초 접속의 recoverable 오류는 **지수 백오프로 자동 재연결** (최대 5회). 비중계·자막 요소 없음은 재시도하지 않고 안내 후 종료
+- 수집 루프의 WebDriver 단절과 최초 접속의 recoverable 오류(일시적 `net::ERR_*`·페이지 로드 시간 초과 포함)는 **지수 백오프로 자동 재연결** (최대 5회). 비중계·자막 요소 없음은 재시도하지 않고 안내 후 종료
 - 자막 요소 없을 경우 여러 선택자를 순차 시도. 비중계(alert/메인 복귀)면 selector 대기를 건너뛴다
 
 ### 4.4 설정 영속성
@@ -262,7 +262,13 @@ korea-assembly-cc/
 
 ## 6. 최신 변경 요약 (v16.15.3 기준)
 
-**버전**: v16.15.3
+**버전**: v16.15.4
+
+### 감사 후속 수정 (v16.15.4, 2026-12-22, PROJECT_AUDIT 2026-12-22)
+- **ISSUE-001** run별 `stop_event`와 worker 스레드 바인딩, driver 등록 거부. **ISSUE-002** 최초 접속의 일시적 네트워크 오류 재시도(`_navigate_driver`)
+- **ISSUE-003** 1회성 종료 의사(`_quit_requested`), **ISSUE-004** 저장 확인 창의 전체 자막 수, **ISSUE-005** HWP 재시도는 앱 종료일 때만 중단
+- **G-1** 무자막 알림(`runtime_lifecycle_watch.py`, 자동 중지 없음), **H-1** 재연결 뒤 행 번호 재사용 방어, **H-2** 복구 탐색 부분 결과, **H-3** DB 자막 읽기 잠금 분할
+- 회귀: `tests/test_audit_followup_20261222.py`
 
 ### 감사 후속 수정 (v16.15.3, 2026-12-14, PROJECT_AUDIT 2026-12-14)
 - **ISSUE-001** undo 복원은 스냅샷 이후 저장이 있었으면 dirty로 둔다(스냅샷 `saved_revision` 비교)

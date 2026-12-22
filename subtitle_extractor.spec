@@ -34,7 +34,7 @@ from pathlib import Path
 block_cipher = None
 
 
-def _load_version_from_readme(default: str = "16.15.3") -> str:
+def _load_version_from_readme(default: str = "16.15.4") -> str:
     spec_path = Path(globals().get("__file__", "subtitle_extractor.spec")).resolve()
     readme_path = spec_path.parent / "README.md"
     try:
@@ -189,6 +189,7 @@ HIDDEN_IMPORTS = [
     'ui.main_window_impl.runtime_lifecycle_extraction',
     'ui.main_window_impl.runtime_lifecycle_shutdown',
     'ui.main_window_impl.runtime_lifecycle_stop',
+    'ui.main_window_impl.runtime_lifecycle_watch',
     'ui.main_window_impl.runtime_state',
     'ui.main_window_impl.ui',
     'ui.main_window_impl.ui.help',

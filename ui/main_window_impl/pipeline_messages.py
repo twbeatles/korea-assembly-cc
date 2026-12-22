@@ -449,6 +449,9 @@ class MainWindowPipelineMessagesMixin(PipelineMessagesBase):
                     "success",
                 )
 
+            elif msg_type == "caption_idle_result":
+                self._handle_caption_idle_result(data)
+
             elif msg_type == "recovery_scan_done":
                 self._handle_recovery_scan_done(data)
 

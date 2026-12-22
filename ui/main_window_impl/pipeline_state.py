@@ -11,8 +11,10 @@ from PySide6.QtCore import QTimer
 from core import utils
 from core.config import Config
 from core.live_capture import (
+    build_live_row_key,
     clear_live_capture_ledger,
     create_empty_live_capture_ledger,
+    drop_reused_live_rows,
     get_live_row,
     mark_live_row_committed,
     normalize_capture_event,
@@ -641,6 +643,23 @@ class MainWindowPipelineStateMixin(PipelineStateBase):
         )
         was_structured = self.live_capture_ledger.capture_mode == "structured"
         initial_baseline = self.capture_state.confirmed_compact
+        # 재연결 뒤 첫 행 묶음은 화면에 남은 문장이 다시 들어온 것일 수 있어
+        # 전체 히스토리와 비교한다. 이후 새 행은 별도 발언으로 취급한다.
+        replay_possible = bool(event.rows) and bool(
+            self.__dict__.get("_reconnect_first_rows_pending", False)
+        )
+        if replay_possible:
+            self._reconnect_first_rows_pending = False
+        unverified_keys = self.__dict__.get("_reconnect_unverified_row_keys")
+        if event.rows and unverified_keys:
+            drop_reused_live_rows(
+                self.live_capture_ledger,
+                {
+                    build_live_row_key(row.node_key, event.frame_path): row.text
+                    for row in event.rows
+                },
+                unverified_keys,
+            )
         reconciliation = reconcile_live_capture(self.live_capture_ledger, event)
         self.live_capture_ledger = reconciliation.ledger
         settings = self._current_capture_settings()
@@ -664,7 +683,11 @@ class MainWindowPipelineStateMixin(PipelineStateBase):
                     # A new stable identity is a distinct utterance, even if it
                     # repeats the previous row verbatim. Initial/fallback handoff
                     # still uses the captured global baseline to avoid replay.
-                    baseline_compact = "" if was_structured and row_change.is_new else initial_baseline
+                    baseline_compact = (
+                        ""
+                        if was_structured and row_change.is_new and not replay_possible
+                        else initial_baseline
+                    )
 
                 meta = LiveRowCommitMeta(
                     selector=live_row.selector or selector,

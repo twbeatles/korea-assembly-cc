@@ -322,7 +322,6 @@ class MainWindowPersistenceExportsDocumentsMixin(MainWindowHost):
 
             def do_save_with_error(filepath):
                 last_error: Exception | None = None
-                stop_event = self.__dict__.get("stop_event")
                 for attempt in range(2):
                     temporary_path: Path | None = None
                     try:
@@ -341,10 +340,10 @@ class MainWindowPersistenceExportsDocumentsMixin(MainWindowHost):
                     except Exception as e:
                         last_error = e
                         logger.warning(f"HWP 저장 재시도 실패 ({attempt + 1}/2): {e}")
-                        if stop_event is not None and hasattr(stop_event, "wait"):
-                            if stop_event.wait(timeout=1.0):
-                                break
-                        else:
+                        # 수집 중지와 저장은 무관하다. 앱을 종료할 때만 재시도를 그만둔다.
+                        if self._is_background_shutdown_active():
+                            break
+                        if attempt == 0:
                             time.sleep(1)
                     finally:
                         if temporary_path is not None:

@@ -143,6 +143,7 @@ class MainWindowPersistenceSessionRecoveryMixin(MainWindowHost):
                         cancel_check=lambda: cancelled.is_set() or self._is_background_shutdown_active(),
                         progress=lambda count: self._emit_control_message(
                             "recovery_scan_progress", {"token": token, "count": count}),
+                        on_limit=lambda exc: result.update(limited=str(exc)),
                     )
                 except Exception as exc:
                     result["error"] = str(exc)
@@ -185,6 +186,11 @@ class MainWindowPersistenceSessionRecoveryMixin(MainWindowHost):
                 return
             if self.is_running or self._session_load_in_progress:
                 return
+            if payload.get("limited"):
+                logger.warning("복구 후보 탐색 한도 도달: %s", payload["limited"])
+                self._show_toast(
+                    "복구 후보가 많아 최근 항목 일부만 확인했습니다.", "warning", 5000
+                )
             self._present_recovery_candidates(
                 payload.get("candidates", []), payload.get("state", {}),
                 manual=bool(payload.get("manual", False)),

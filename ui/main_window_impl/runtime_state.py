@@ -277,6 +277,10 @@ class MainWindowRuntimeStateMixin(RuntimeStateBase):
 
         self._user_scrolled_up = False
         self._is_stopping = False
+        self._quit_requested = False
+        self._caption_idle_watch: dict[str, Any] = {}
+        self._reconnect_unverified_row_keys: set[str] = set()
+        self._reconnect_first_rows_pending = False
         self._preserve_driver_on_worker_stop = False
         self._capture_run_sequence = 0
         self._active_capture_run_id: int | None = None

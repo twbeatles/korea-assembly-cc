@@ -315,6 +315,9 @@ class MainWindowPipelineStreamMixin(PipelineStreamBase):
         self._preview_desync_count = 0
         self._preview_ambiguous_skip_count = 0
         self._reconnect_preview_suppress_until_delta = True
+        ledger = self.__dict__.get("live_capture_ledger")
+        self._reconnect_unverified_row_keys = set(getattr(ledger, "rows", {}) or {})
+        self._reconnect_first_rows_pending = True
         if self.capture_state.entries:
             self._soft_resync()
         attempt = ""

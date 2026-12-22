@@ -94,6 +94,12 @@ class MainWindowRuntimeLifecycleStopMixin(RuntimeLifecycleBase):
             if not worker_stopped:
                 logger.warning("워커 스레드가 시간 내에 종료되지 않음(종료 계속 진행)")
                 retire_after_finalize = True
+                if not for_app_exit:
+                    self._show_toast(
+                        "이전 Chrome을 정리하는 중입니다. 새 추출은 바로 시작할 수 있습니다.",
+                        "info",
+                        4000,
+                    )
 
             self._drain_pending_previews(requeue_others=True)
             self._materialize_pending_preview()

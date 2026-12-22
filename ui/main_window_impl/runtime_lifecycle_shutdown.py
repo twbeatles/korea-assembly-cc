@@ -253,9 +253,16 @@ class MainWindowRuntimeLifecycleShutdownMixin(RuntimeLifecycleBase):
         if a0 is None:
             return
         event = a0
-        if bool(self.__dict__.get("_force_quit_for_update", False)):
-            self.minimize_to_tray = False
-        if self.minimize_to_tray and self.tray_icon.isVisible():
+        # 종료 의사는 이번 닫기에서만 유효하다. 취소하면 남지 않고, 저장을 기다릴 때는
+        # continue_close가 다시 표시한다. 사용자 설정(minimize_to_tray)은 바꾸지 않는다.
+        quit_requested = bool(self.__dict__.get("_quit_requested", False))
+        self._quit_requested = False
+        quit_requested = (
+            quit_requested
+            or bool(self.__dict__.get("_force_quit_for_update", False))
+            or bool(self.__dict__.get("_background_shutdown_initiated", False))
+        )
+        if not quit_requested and self.minimize_to_tray and self.tray_icon.isVisible():
             if self.is_running:
                 # 추출 중에는 사용자 의도를 한 번 더 확인 (백그라운드 캡처 지속 vs 실제 종료)
                 reply = main_window_mod.QMessageBox.question(
@@ -331,6 +338,7 @@ class MainWindowRuntimeLifecycleShutdownMixin(RuntimeLifecycleBase):
 
         def continue_close() -> None:
             if close_after_save["deferred"]:
+                self._quit_requested = True
                 QTimer.singleShot(0, self.close)
                 return
             proceed_now["ready"] = True

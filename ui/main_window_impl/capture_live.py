@@ -432,7 +432,7 @@ class MainWindowCaptureLiveMixin(CaptureLiveBase):
                             )
                         )
                     except Exception:
-                        self.stop_event.wait(timeout=3)
+                        self._worker_stop_event().wait(timeout=3)
 
                     broadcasts = self._extract_live_candidates_from_page(driver)
                     logger.info(f"발견된 생중계 목록: {len(broadcasts)}개")
@@ -516,7 +516,7 @@ class MainWindowCaptureLiveMixin(CaptureLiveBase):
                             driver.execute_script(
                                 "arguments[0].scrollIntoView({block: 'center'});", btn
                             )
-                            self.stop_event.wait(timeout=1.0)
+                            self._worker_stop_event().wait(timeout=1.0)
                             driver.execute_script("arguments[0].click();", btn)
                             logger.info(
                                 f"메인 페이지에서 생중계 버튼 자동 클릭 성공: xcode={target_xcode}"
@@ -544,7 +544,7 @@ class MainWindowCaptureLiveMixin(CaptureLiveBase):
                             try:
                                 if original_url not in driver.current_url:
                                     driver.get(original_url)
-                                    self.stop_event.wait(timeout=2)
+                                    self._worker_stop_event().wait(timeout=2)
                                     logger.info(f"원래 URL로 복귀: {original_url}")
                             except Exception as e:
                                 logger.debug(f"원래 URL 복귀 실패: {e}")

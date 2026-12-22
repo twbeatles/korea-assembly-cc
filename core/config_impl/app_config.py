@@ -284,6 +284,7 @@ class Config:
     MAX_RECONNECT_ATTEMPTS = 5
     RECONNECT_BASE_DELAY = 2           # 초기 대기 시간 (초)
     RECONNECT_MAX_DELAY = 60           # 최대 대기 시간 (초)
+    CAPTION_IDLE_NOTICE_SECONDS = 600  # 새 자막이 없을 때 방송 상태를 확인해 알리는 기준 (초)
     SUBTITLE_RESET_GRACE_MS = 1000
 
     # Chrome 장기 실행 안정화

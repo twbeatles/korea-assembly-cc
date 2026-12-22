@@ -7,7 +7,7 @@
 
 ## 1. 저장소 지도
 
-- 언어/런타임: `pyrightconfig.json`의 `pythonVersion: 3.10`, `requirements-dev.txt`의 `PySide6==6.12.0`, `selenium==4.51.0`, `pytest==9.1.1`
+- 언어/런타임: `pyrightconfig.json`의 `pythonVersion: 3.10`, `requirements-dev.txt`의 `PySide6==6.12.1`, `selenium==4.55.0`, `pytest==9.2.0`
 - 진입점: [국회의사중계 자막.py](<../국회의사중계 자막.py>) — `--smoke`, `--smoke-storage-preflight`, `--smoke-instantiate-window`, 숨김 `--apply-update/--recover-update`
 - 파사드: `core/subtitle_pipeline.py:67`의 `apply_preview`, `core/config.py`의 `Config`, `database.py`의 `DatabaseManager` 위임
 - 중심 심볼: `MainWindow(ui/main_window.py:51)`, `SubtitleEntry(core/models.py:68)`, `CaptureQualityState(core/models.py:17)`

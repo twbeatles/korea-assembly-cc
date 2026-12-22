@@ -91,22 +91,43 @@ class DatabaseSessionMixin(DatabaseMixinHost):
         safe_batch_size = int(batch_size)
         if safe_batch_size <= 0:
             raise ValueError("batch_size는 1 이상이어야 합니다.")
-        with self.lock:
-            cursor = self._get_connection().cursor()
-            cursor.execute(
-                """
-                SELECT * FROM subtitles
-                WHERE session_id = ?
-                ORDER BY sequence
-                """,
-                (safe_session_id,),
-            )
-            while True:
+        # 소비자가 처리하는 동안 다른 DB 작업이 기다리지 않도록 묶음마다 잠금을 푼다.
+        # 마지막으로 읽은 (sequence, id) 다음부터 이어 읽으므로 순서가 유지된다.
+        # sequence는 NULL일 수 있고 SQLite는 NULL을 맨 앞에 정렬한다.
+        last: tuple[int | None, int] | None = None
+        while True:
+            if last is None:
+                condition, params = "", ()
+            elif last[0] is None:
+                condition = "AND (sequence IS NOT NULL OR id > ?)"
+                params = (last[1],)
+            else:
+                condition = "AND sequence >= ? AND (sequence > ? OR id > ?)"
+                params = (last[0], last[0], last[1])
+            with self.lock:
+                cursor = self._get_connection().cursor()
+                cursor.execute(
+                    f"""
+                    SELECT * FROM subtitles
+                    WHERE session_id = ? {condition}
+                    ORDER BY sequence, id
+                    LIMIT ?
+                    """,
+                    (safe_session_id, *params, safe_batch_size),
+                )
                 rows = cursor.fetchmany(safe_batch_size)
                 if not rows:
+                    if last is None:
+                        return
+                    cursor.execute(
+                        "SELECT 1 FROM sessions WHERE id = ?", (safe_session_id,)
+                    )
+                    if cursor.fetchone() is None:
+                        raise RuntimeError("세션을 읽는 동안 세션이 삭제되었습니다.")
                     return
-                for row in rows:
-                    yield self._subtitle_row_to_dict(row)
+            last = (rows[-1]["sequence"], int(rows[-1]["id"]))
+            for row in rows:
+                yield self._subtitle_row_to_dict(row)
 
     def save_session(self, session_data: object) -> int:
         """세션 저장

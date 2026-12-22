@@ -6,6 +6,7 @@ import json
 from importlib import import_module
 from typing import TYPE_CHECKING, Any, Callable, cast
 
+from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.chrome.options import Options
 
 from core import utils
@@ -22,11 +23,34 @@ def _capture_public() -> Any:
 
 CaptureBrowserBase = CaptureBrowserHost if TYPE_CHECKING else object
 
+# 잠시 뒤 다시 시도하면 풀릴 수 있는 페이지 이동 오류(Chrome net::ERR_*).
+# 인증서·차단·잘못된 URL처럼 재시도해도 같은 오류는 넣지 않는다.
+_TRANSIENT_NAVIGATION_ERRORS = (
+    "err_name_not_resolved",
+    "err_name_resolution_failed",
+    "err_dns_",
+    "err_connection_refused",
+    "err_connection_reset",
+    "err_connection_closed",
+    "err_connection_aborted",
+    "err_connection_failed",
+    "err_connection_timed_out",
+    "err_timed_out",
+    "err_empty_response",
+    "err_address_unreachable",
+    "err_internet_disconnected",
+    "err_network_changed",
+    "err_network_io_suspended",
+    "err_proxy_connection_failed",
+    "timed out receiving message from renderer",
+)
+
 
 class MainWindowCaptureBrowserMixin(CaptureBrowserBase):
     NO_BROADCAST_MESSAGE = (
         "현재 중계가 없습니다. 생중계 목록에서 진행 중인 방송을 선택하세요."
     )
+    CAPTURE_STOPPED_MESSAGE = "수집이 중지되어 브라우저 시작을 취소했습니다."
 
     def _get_reconnect_delay(self, attempt: int) -> float:
         """지수 백오프 기반 재연결 대기 시간(초) 계산"""
@@ -104,7 +128,7 @@ class MainWindowCaptureBrowserMixin(CaptureBrowserBase):
                     )
                 except Exception:
                     pass
-                if self.stop_event.wait(timeout=delay):
+                if self._worker_stop_event().wait(timeout=delay):
                     raise
             except Exception:
                 raise
@@ -139,6 +163,21 @@ class MainWindowCaptureBrowserMixin(CaptureBrowserBase):
             raise error
         if self._is_recoverable_webdriver_error(error):
             raise RecoverableWebDriverError(f"{context}: {error}") from error
+
+    def _navigate_driver(self, driver: Any, url: str, context: str) -> None:
+        """페이지로 이동하고 일시적인 네트워크 오류를 복구 가능한 오류로 바꾼다."""
+        try:
+            driver.get(url)
+        except Exception as exc:
+            if "잘못된 요청" in str(exc):
+                raise NoBroadcastError(self.NO_BROADCAST_MESSAGE) from exc
+            self._raise_if_recoverable_webdriver_error(exc, context)
+            message = str(exc).lower()
+            if isinstance(exc, TimeoutException) or any(
+                marker in message for marker in _TRANSIENT_NAVIGATION_ERRORS
+            ):
+                raise RecoverableWebDriverError(f"{context}: {exc}") from exc
+            raise
 
     def _build_chrome_options(self, headless: bool) -> Options:
         options = Options()
@@ -284,21 +323,18 @@ class MainWindowCaptureBrowserMixin(CaptureBrowserBase):
         selector_candidates = self._build_subtitle_selector_candidates(selector)
 
         try:
+            if self._is_worker_stop_requested():
+                raise RuntimeError(self.CAPTURE_STOPPED_MESSAGE)
             driver = self._create_chrome_driver(options)
             self._configure_driver_timeouts(driver)
-            self._set_current_driver(driver)
+            if not self._register_worker_driver(driver):
+                raise RuntimeError(self.CAPTURE_STOPPED_MESSAGE)
             self.message_queue.put(
                 ("status", "Chrome 재시작 완료" if reconnecting else "Chrome 시작 완료")
             )
 
             self.message_queue.put(("status", "페이지 로딩 중..."))
-            try:
-                driver.get(connected_url)
-            except Exception as exc:
-                if "잘못된 요청" in str(exc):
-                    raise NoBroadcastError(self.NO_BROADCAST_MESSAGE) from exc
-                self._raise_if_recoverable_webdriver_error(exc, "페이지 로딩 실패")
-                raise
+            self._navigate_driver(driver, connected_url, "페이지 로딩 실패")
             self._raise_if_no_broadcast_landing(driver, base_url)
             connected_url = self._resolve_live_url_for_driver(
                 driver,
@@ -416,8 +452,10 @@ class MainWindowCaptureBrowserMixin(CaptureBrowserBase):
             if resolved_url and resolved_url != url:
                 self.message_queue.put(("resolved_url", resolved_url))
                 self.message_queue.put(("status", "감지된 생중계 URL로 재접속 중..."))
-                driver.get(resolved_url)
+                self._navigate_driver(driver, resolved_url, "생중계 페이지 로딩 실패")
                 return resolved_url
+        except NoBroadcastError:
+            raise
         except Exception as live_err:
             self._raise_if_recoverable_webdriver_error(live_err, "생중계 자동 감지 실패")
             if reconnecting:
@@ -451,8 +489,22 @@ class MainWindowCaptureBrowserMixin(CaptureBrowserBase):
         selector = str(event.get("selector") or "").strip()
         return not selector or ".smi_word" in selector
 
-    def _extraction_worker(self, url, selector, headless, run_id: int | None = None):
-        """자막 추출 워커 스레드 (Legacy Logic Restoration)"""
+    def _extraction_worker(
+        self,
+        url,
+        selector,
+        headless,
+        run_id: int | None = None,
+        stop_event: Any | None = None,
+    ):
+        """자막 추출 워커 스레드. 이 run의 중지 신호를 스레드에 묶고 실행한다."""
+        run_stop_event = stop_event if stop_event is not None else self.stop_event
+        with self._bind_worker_stop_event(run_stop_event):
+            self._run_extraction_worker(url, selector, headless, run_id, run_stop_event)
+
+    def _run_extraction_worker(
+        self, url, selector, headless, run_id: int | None, stop_event: Any
+    ) -> None:
         driver = None
         # 이전 수집의 미확정 대기 시간을 이어받지 않는다.
         self._unconfirmed_fallback_gate = UnconfirmedFallbackGate()
@@ -501,7 +553,7 @@ class MainWindowCaptureBrowserMixin(CaptureBrowserBase):
             consecutive_health_failures = 0
             last_keepalive_emit = 0.0
 
-            while not self.stop_event.is_set():
+            while not stop_event.is_set():
                 try:
                     if driver is None:
                         raise RecoverableWebDriverError("브라우저 세션이 없습니다.")
@@ -669,10 +721,10 @@ class MainWindowCaptureBrowserMixin(CaptureBrowserBase):
 
                         last_check = now
 
-                    self.stop_event.wait(timeout=0.05)
+                    stop_event.wait(timeout=0.05)
 
                 except Exception as e:
-                    if self.stop_event.is_set():
+                    if stop_event.is_set():
                         break
 
                     recoverable_error = self._is_recoverable_webdriver_error(e)
@@ -703,7 +755,7 @@ class MainWindowCaptureBrowserMixin(CaptureBrowserBase):
                             )
                             driver = None
 
-                            if self.stop_event.wait(timeout=delay):
+                            if stop_event.wait(timeout=delay):
                                 break
 
                             try:
@@ -763,10 +815,10 @@ class MainWindowCaptureBrowserMixin(CaptureBrowserBase):
                         break
                     else:
                         logger.warning(f"모니터링 중 오류: {e}")
-                        self.stop_event.wait(timeout=0.5)
+                        stop_event.wait(timeout=0.5)
 
         except Exception as e:
-            if not self.stop_event.is_set():
+            if not stop_event.is_set():
                 terminal_success = False
                 terminal_error = str(e)
 

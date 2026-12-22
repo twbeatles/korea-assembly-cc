@@ -149,7 +149,13 @@ def discover_recovery_candidates(
     max_candidates: int = 1000,
     max_total_bytes: int = 256 * 1024 * 1024,
     max_paths: int = 10_000,
+    on_limit: Callable[[ResourceLimitExceeded], None] | None = None,
 ) -> list[RecoveryCandidate]:
+    """복구 후보를 최신순으로 찾는다.
+
+    한도를 넘으면 예외를 낸다. ``on_limit``을 주면 예외 대신 그 함수로 알리고, 그때까지
+    확인한 후보를 돌려준다. 취소는 언제나 예외다.
+    """
     specs: list[tuple[Path, str]] = []
     total_bytes = 0
     def check_cancelled() -> None:
@@ -185,27 +191,51 @@ def discover_recovery_candidates(
         except Exception:
             pass
 
-    backup_root = Path(backup_dir)
-    if backup_root.is_dir():
-        for path in backup_root.glob("backup_*.json"):
-            add_spec(path, "backup")
-    runtime_root = Path(runtime_session_dir)
-    if runtime_root.is_dir():
-        visited = 0
-        for directory, dirs, files in os.walk(runtime_root, followlinks=False):
-            check_cancelled()
-            visited += 1 + len(dirs) + len(files)
-            if visited > max_paths:
-                raise ResourceLimitExceeded("paths", limit=max_paths, observed=visited, label="recovery scan")
-            if "manifest.json" not in files:
-                continue
-            path = Path(directory) / "manifest.json"
-            try:
-                if is_archive_owner_alive(path.parent):
+    def modified_at(path: Path) -> float:
+        try:
+            return path.stat().st_mtime
+        except OSError:
+            return 0.0
+
+    def reached_limit(exc: ResourceLimitExceeded) -> None:
+        if on_limit is None or exc.resource == "cancelled":
+            raise exc
+        on_limit(exc)
+
+    # 한도에 걸려도 최신 후보가 남도록 최근에 바뀐 것부터 본다.
+    try:
+        backup_root = Path(backup_dir)
+        if backup_root.is_dir():
+            for path in sorted(
+                backup_root.glob("backup_*.json"), key=modified_at, reverse=True
+            ):
+                add_spec(path, "backup")
+    except ResourceLimitExceeded as exc:
+        specs[:] = specs[:max_candidates]
+        reached_limit(exc)
+    try:
+        runtime_root = Path(runtime_session_dir)
+        if runtime_root.is_dir():
+            visited = 0
+            for directory, dirs, files in os.walk(runtime_root, followlinks=False):
+                check_cancelled()
+                visited += 1 + len(dirs) + len(files)
+                if visited > max_paths:
+                    raise ResourceLimitExceeded("paths", limit=max_paths, observed=visited, label="recovery scan")
+                if Path(directory) == runtime_root:
+                    dirs.sort(key=lambda name: modified_at(runtime_root / name), reverse=True)
+                if "manifest.json" not in files:
                     continue
-            except Exception:
-                pass
-            add_spec(path, "runtime_manifest")
+                path = Path(directory) / "manifest.json"
+                try:
+                    if is_archive_owner_alive(path.parent):
+                        continue
+                except Exception:
+                    pass
+                add_spec(path, "runtime_manifest")
+    except ResourceLimitExceeded as exc:
+        specs[:] = specs[:max_candidates]
+        reached_limit(exc)
 
     unique: dict[str, tuple[Path, str]] = {}
     for path, snapshot_type in specs:
@@ -216,10 +246,14 @@ def discover_recovery_candidates(
     candidates = []
     for index, (path, snapshot_type) in enumerate(unique.values(), 1):
         check_cancelled()
-        candidates.append(inspect_recovery_candidate(
-            path, snapshot_type=snapshot_type, cancel_check=cancel_check,
-            consume_bytes=consume_bytes,
-        ))
+        try:
+            candidates.append(inspect_recovery_candidate(
+                path, snapshot_type=snapshot_type, cancel_check=cancel_check,
+                consume_bytes=consume_bytes,
+            ))
+        except ResourceLimitExceeded as exc:
+            reached_limit(exc)
+            break
         if progress is not None:
             progress(index)
     candidates.sort(

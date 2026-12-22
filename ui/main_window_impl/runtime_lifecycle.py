@@ -41,6 +41,9 @@ from ui.main_window_impl.runtime_lifecycle_shutdown import (
 from ui.main_window_impl.runtime_lifecycle_stop import (
     MainWindowRuntimeLifecycleStopMixin,
 )
+from ui.main_window_impl.runtime_lifecycle_watch import (
+    MainWindowRuntimeLifecycleWatchMixin,
+)
 
 
 class MainWindowRuntimeLifecycleMixin(
@@ -49,6 +52,7 @@ class MainWindowRuntimeLifecycleMixin(
     MainWindowRuntimeLifecycleDetachedMixin,
     MainWindowRuntimeLifecycleBackgroundMixin,
     MainWindowRuntimeLifecycleShutdownMixin,
+    MainWindowRuntimeLifecycleWatchMixin,
     RuntimeLifecycleBase,
 ):
     """런타임 라이프사이클 퍼사드 (얇은 조합; 시작/중지/종료 분리)."""

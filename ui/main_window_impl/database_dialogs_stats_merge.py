@@ -156,7 +156,7 @@ class MainWindowDatabaseDialogsStatsMergeMixin(MainWindowHost):
                     reply = QMessageBox.question(
                         dialog,
                         "기존 자막 처리",
-                        f"현재 {len(self.subtitles)}개의 자막이 있습니다.\n\n"
+                        f"현재 {self._get_global_subtitle_count()}개의 자막이 있습니다.\n\n"
                         "기존 자막을 병합 결과에 포함하시겠습니까?\n"
                         "(Yes: 포함하여 병합 / No: 기존 자막 무시하고 파일들만 병합)",
                         QMessageBox.StandardButton.Yes

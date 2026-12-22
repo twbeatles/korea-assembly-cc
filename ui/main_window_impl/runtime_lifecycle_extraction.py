@@ -160,6 +160,8 @@ class MainWindowRuntimeLifecycleExtractionMixin(RuntimeLifecycleBase):
             self.capture_state = create_empty_capture_state()
             self._bind_subtitles_to_capture_state()
             self.live_capture_ledger = create_empty_live_capture_ledger()
+            self._reconnect_unverified_row_keys = set()
+            self._reconnect_first_rows_pending = False
             self._cancel_scheduled_subtitle_reset()
             self._cached_total_chars = 0
             self._cached_total_words = 0
@@ -228,7 +230,8 @@ class MainWindowRuntimeLifecycleExtractionMixin(RuntimeLifecycleBase):
             )
 
             self.is_running = True
-            self.stop_event.clear()
+            # 신호를 재사용(clear)하면 아직 끝나지 않은 이전 worker가 되살아난다.
+            self.stop_event = threading.Event()
             self._apply_capture_controls_state(True)
             # 접속이 확인될 때까지만 진행 바를 보인다 (connection_status=connected 에서 숨김).
             self.progress.show()
@@ -248,6 +251,7 @@ class MainWindowRuntimeLifecycleExtractionMixin(RuntimeLifecycleBase):
             self.worker = threading.Thread(
                 target=self._extraction_worker,
                 args=(url, selector, headless, run_id),
+                kwargs={"stop_event": self.stop_event},
                 daemon=False,
                 name="ExtractionWorker",
             )

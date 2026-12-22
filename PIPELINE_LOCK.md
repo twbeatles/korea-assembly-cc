@@ -29,8 +29,9 @@
 - `_confirmed_compact`와 `_trailing_suffix`를 기준으로 새 텍스트를 추출하는 글로벌 히스토리 + suffix 방식
 - 공개 고정 경로는 `ui/main_window_capture.py`, `ui/main_window_pipeline.py`, `ui/main_window_view.py`, `core/live_capture.py`이지만 실제 구현은 `ui/main_window_impl/*`, `core/live_capture_impl/*`로 이동할 수 있다. 고정 의미론 변경 시 facade와 내부 구현 문서를 함께 맞춘다.
 
-### 2.1 코어 수정 이력 (v16.12 ~ v16.14.18)
+### 2.1 코어 수정 이력 (v16.12 ~ v16.15.4)
 
+- `core/live_capture_impl/ledger.py`/`ui/main_window_impl/pipeline_state.py`/`pipeline_stream.py`: v16.15.4(2026-12-22) PROJECT_AUDIT 후속 H-1. 재연결 전 행은 처음 다시 보일 때 한 번 텍스트를 비교한다(접두 관계 또는 유사도 0.6 이상이면 같은 행). 다르면 ledger에서 빼 새 발언으로 commit한다. 재연결 뒤 첫 행 묶음의 새 행만 global baseline을 써 replay 중복을 막는다. 재연결이 없는 경로와 글로벌 히스토리 + suffix `rfind` 의미론은 바꾸지 않는다. 회귀는 `tests/test_audit_followup_20261222.py`에 있다.
 - `core/unconfirmed_fallback.py` 신설/`ui/main_window_impl/capture_dom.py`/`capture_browser.py`/`core/config_impl/app_config.py`: 2026-12-22 Chrome 확장 실중계 후속. 인식 중인 자막 줄이 있으면 container fallback 을 연속 차단 횟수로 풀지 않고 확정을 기다린다(최대 60초). 줄 없는 차단의 6회 규칙은 유지하되 읽는 순간 인식 중인 줄이 있으면 허용하지 않는다. suffix·병합 의미론은 바꾸지 않았다. `parity/` `unconfirmedFallbackGate` 벡터로 양쪽을 검증한다.
 - `core/subtitle_pipeline_impl/incremental.py`/`core/subtitle_pipeline.py`: 2026-12-13 중복 압축 해소. 이미 정규화·압축된 값을 받는 내부 함수 `_extract_from_compact_history`를 두고 공개 함수는 1회씩만 정규화·압축한 뒤 호출한다. `commit_live_row`/`apply_preview`는 `confirmed_compact` 계열이 이미 압축되어 있음을 호출자가 보증하고(`_histories_are_compact=True`) 재압축을 건너뛴다. 분기·반환 의미론은 바이트 단위로 불변(구 구현 대비 102,114건 차등 불일치 0건)하고 압축 횟수만 축소한다. 회귀는 `tests/test_incremental_compact_budget.py`에 있다.
 - `core/runtime_window.py` 신설/`ui/main_window_impl/persistence_runtime_*.py`: v16.14.18(2026-11-29) PROJECT_AUDIT 후속. runtime 읽기 계산(locator 정규화·창 구간 선택·슬라이스·경로 해석·세션 순회·실패 판정)을 Qt·스레드·파일 없는 순수 함수로 옮기고 mixin은 상태·캐시·I/O 경계만 담당한다(메서드명·시그니처 유지). 손상 segment는 렌더·검색에서만 건너뛰고(경고 1회 + `runtime_segment_skips`), 내보내기·세션 저장·hydrate는 엄격 실패를 유지한다. commit 경로·글로벌 히스토리 + suffix `rfind` 의미론은 변경하지 않는다. 회귀는 `tests/test_runtime_window.py`, `tests/test_runtime_segment_policy.py`, `tests/test_audit_followup_20261129.py`에 있다.

@@ -492,6 +492,7 @@ class MainWindowViewRenderMixin(ViewRenderBase):
 
     def _update_stats(self) -> None:
         self._update_stats_now()
+        self._check_caption_idle()
 
     def _finalize_subtitle(self, text):
         if not text:

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -23,6 +26,9 @@ from ui.main_window_impl.contracts import RuntimeHost
 
 
 RuntimeBase = RuntimeHost if TYPE_CHECKING else object
+
+# worker 스레드마다 자기 run의 중지 신호를 묶어 둔다.
+_WORKER_STOP_BINDING = threading.local()
 
 
 class MainWindowRuntimeDriverMixin(RuntimeBase):
@@ -684,6 +690,47 @@ class MainWindowRuntimeDriverMixin(RuntimeBase):
 
     def _is_active_capture_run(self, run_id: int | None) -> bool:
         return run_id is not None and self.__dict__.get("_active_capture_run_id") == int(run_id)
+
+    @contextmanager
+    def _bind_worker_stop_event(self, stop_event: Any) -> Iterator[None]:
+        """현재 스레드가 쓸 중지 신호를 고정한다.
+
+        `self.stop_event`는 새 run이 시작되면 교체된다. 늦게 끝나는 이전 worker가
+        새 run의 신호를 보고 되살아나지 않도록 자기 신호만 보게 한다.
+        """
+        previous = getattr(_WORKER_STOP_BINDING, "event", None)
+        _WORKER_STOP_BINDING.event = stop_event
+        try:
+            yield
+        finally:
+            _WORKER_STOP_BINDING.event = previous
+
+    def _worker_stop_event(self) -> Any:
+        """현재 worker 스레드의 중지 신호. 묶인 신호가 없으면 활성 run의 신호."""
+        bound = getattr(_WORKER_STOP_BINDING, "event", None)
+        return bound if bound is not None else self.stop_event
+
+    def _is_worker_stop_requested(self) -> bool:
+        is_set = getattr(self._worker_stop_event(), "is_set", None)
+        return bool(is_set()) if callable(is_set) else False
+
+    def _register_worker_driver(self, driver: Any) -> bool:
+        """중지되지 않은 worker의 driver만 현재 driver로 등록한다.
+
+        `_stop`은 신호를 켠 뒤 같은 lock 안에서 driver를 가져간다. 따라서 등록된
+        driver는 `_stop`이 회수하고, 거부된 driver는 worker가 직접 정리한다.
+        """
+        lock = self.__dict__.get("_driver_lock")
+        if lock is None:
+            if self._is_worker_stop_requested():
+                return False
+            self._set_current_driver(driver)
+            return True
+        with lock:
+            if self._is_worker_stop_requested():
+                return False
+            self.driver = driver
+            return True
 
     def _set_current_driver(self, driver: Any | None) -> Any | None:
         lock = self.__dict__.get("_driver_lock")

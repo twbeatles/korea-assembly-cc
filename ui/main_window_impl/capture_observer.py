@@ -379,7 +379,7 @@ class MainWindowCaptureObserverMixin(CaptureObserverBase):
         except Exception as e:
             logger.debug(f"자막 활성화 스크립트 실패: {e}")
 
-        self.stop_event.wait(timeout=2.0)
+        self._worker_stop_event().wait(timeout=2.0)
         return activated
 
     def _find_subtitle_selector(self, driver) -> str:

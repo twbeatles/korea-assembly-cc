@@ -136,8 +136,9 @@ class MainWindow(  # pyright: ignore[reportGeneralTypeIssues]
         selector: str,
         headless: bool,
         run_id: int | None = None,
+        stop_event: Any | None = None,
     ) -> None:
         self._sync_capture_compat_globals()
         return MainWindowCaptureMixin._extraction_worker(
-            self, url, selector, headless, run_id=run_id
+            self, url, selector, headless, run_id=run_id, stop_event=stop_event
         )
