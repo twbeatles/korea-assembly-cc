@@ -1,12 +1,12 @@
 # Core runtime and repo-wide verification baseline
-PySide6==6.12.0
-selenium==4.51.0
-pytest==9.1.1
+PySide6==6.12.1
+selenium==4.55.0
+pytest==9.2.0
 pyright==1.1.414
 pyinstaller==6.22.3
 # cryptography 47+ ships no Windows ARM64 wheel: keep 46.0.3 there so
 # `pip install -r requirements-dev.txt` still works on ARM64 dev boxes.
-cryptography==50.0.2; platform_machine != "ARM64"
+cryptography==51.0.1; platform_machine != "ARM64"
 cryptography==46.0.3; platform_machine == "ARM64"
 
 # Optional export features
