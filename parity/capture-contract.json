@@ -1,6 +1,6 @@
 {
   "contractVersion": 1,
-  "updatedAt": "2026-11-16",
+  "updatedAt": "2026-12-22",
   "description": "국회 의사중계 자막 수집 공유 계약. korea-assembly-cc(데스크톱)와 korea-assembly-cc-chrome(Chrome 확장)의 parity/ 폴더에 내용이 같은 사본을 둔다.",
   "repositories": {
     "desktop": "https://github.com/twbeatles/korea-assembly-cc",
@@ -57,6 +57,7 @@
     "checksBackgroundImage": true,
     "descendantSampleLimit": 96,
     "containerFallbackAllowStreak": 6,
+    "pendingRowsFallbackWaitMs": 60000,
     "knownHighlightBackgrounds": [
       "rgb(207, 229, 247)",
       "rgba(54, 160, 255, 0.2)"

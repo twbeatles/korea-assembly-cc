@@ -44,6 +44,12 @@ from core.subtitle_pipeline import (
 )
 from core.subtitle_pipeline_impl.entries import _join_stream_text
 from core.subtitle_pipeline_impl.history import _normalize_runtime_text
+from core.unconfirmed_fallback import (
+    UnconfirmedFallbackGate,
+    is_unconfirmed_fallback_allowed,
+    resolve_unconfirmed_fallback_allowance,
+    update_unconfirmed_fallback_gate,
+)
 from ui.main_window_impl import capture_dom
 from ui.main_window_impl.capture_dom import MainWindowCaptureDomMixin
 
@@ -116,6 +122,7 @@ def test_pipeline_constants_match_contract() -> None:
     unconfirmed = CONTRACT["unconfirmed"]
     assert Config.UNCONFIRMED_DESCENDANT_SAMPLE_LIMIT == unconfirmed["descendantSampleLimit"]
     assert Config.UNCONFIRMED_FALLBACK_ALLOW_STREAK == unconfirmed["containerFallbackAllowStreak"]
+    assert Config.UNCONFIRMED_PENDING_ROWS_WAIT_MS == unconfirmed["pendingRowsFallbackWaitMs"]
     assert (
         Config.ENTRY_MERGE_MAX_CHARS
         == CONTRACT["intentionalDifferences"]["mergeMaxChars"]["desktop"]
@@ -255,6 +262,27 @@ def test_fallback_commit_gate_vectors(case: dict[str, Any]) -> None:
         assert decision.delay_ms == expected["delayMs"], step
         assert decision.candidate.observation_count == expected["observationCount"], step
         candidate = None if decision.commit_now else decision.candidate
+
+
+@pytest.mark.parametrize(
+    "case", VECTORS["unconfirmedFallbackGate"], ids=lambda case: case["name"]
+)
+def test_unconfirmed_fallback_gate_vectors(case: dict[str, Any]) -> None:
+    gate = UnconfirmedFallbackGate()
+    for step in case["steps"]:
+        allowance = resolve_unconfirmed_fallback_allowance(gate, step["atMs"])
+        assert (
+            is_unconfirmed_fallback_allowed(allowance, step["pendingRowCount"])
+            is step["expectedAllow"]
+        ), step
+        gate = update_unconfirmed_fallback_gate(
+            gate,
+            step["atMs"],
+            blocked=step["blocked"],
+            pending_row_count=step["pendingRowCount"],
+            confirmed_row_count=step["confirmedRowCount"],
+            found_text=step["found"],
+        )
 
 
 def test_shared_whitespace_rule_matches_contract() -> None:

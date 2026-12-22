@@ -187,6 +187,17 @@
 
 ---
 
+## 4.4 수집 시작 직후 미완성 문장 저장 (2026-12-22)
+
+확장 실중계에서 수집 시작 직후 인식 중이던 문장이 fallback 으로 먼저 저장됐다. 데스크톱도 같은 차단 해제 규칙(연속 6회)을 써서 함께 고쳤다. 원인 분석은 확장 저장소 `DESKTOP_PARITY.md` §5.3에 있다.
+
+- 인식 중인 `.smi_word` 줄이 있으면 확정을 기다리고, 60초(`Config.UNCONFIRMED_PENDING_ROWS_WAIT_MS`) 동안 확정된 줄이 없을 때만 container fallback 을 푼다.
+- 줄 없이 하이라이트만 막을 때는 연속 6회 규칙을 유지하되, 읽는 순간 인식 중인 줄이 있으면 허용하지 않는다.
+- 위치: `core/unconfirmed_fallback.py`(순수 함수), `ui/main_window_impl/capture_dom.py` probe JS. 게이트는 `_extraction_worker` 시작 때 초기화한다.
+- 회귀: `tests/test_parity_contract.py` `unconfirmedFallbackGate` 벡터.
+
+---
+
 ## 5. 사이트 변경 대응 절차
 
 1. 가능하면 **확장 저장소**에서 오프라인/라이브 호환 검토 문서를 먼저 갱신한다.

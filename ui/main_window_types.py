@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 from core.live_capture import LiveCaptureLedger
 from core.models import CaptureSessionState, SubtitleEntry
 from core.timestamp_blocks import DisplayLayout
+from core.unconfirmed_fallback import UnconfirmedFallbackGate
 from ui.main_window_common import SearchMatch, WorkerQueueMessage
 from ui.widgets import CollapsibleGroupBox, ToastWidget
 
@@ -154,6 +155,7 @@ if TYPE_CHECKING:
         _startup_recovery_prompted: bool
         _realtime_error_count: int
         _last_subtitle_frame_path: tuple[int, ...]
+        _unconfirmed_fallback_gate: UnconfirmedFallbackGate
         url_history: dict[str, str]
         committee_presets: dict[str, str]
         custom_presets: dict[str, str]

@@ -856,5 +856,458 @@
         }
       ]
     }
+  ],
+  "unconfirmedFallbackGate": [
+    {
+      "name": "pending_row_waits_beyond_block_streak",
+      "steps": [
+        {
+          "atMs": 0,
+          "pendingRowCount": 1,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 200,
+          "pendingRowCount": 1,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 400,
+          "pendingRowCount": 1,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 600,
+          "pendingRowCount": 1,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 800,
+          "pendingRowCount": 1,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 1000,
+          "pendingRowCount": 1,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 1200,
+          "pendingRowCount": 1,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 1400,
+          "pendingRowCount": 1,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 14600,
+          "pendingRowCount": 1,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 59999,
+          "pendingRowCount": 1,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        }
+      ]
+    },
+    {
+      "name": "pending_row_released_after_wait_until_confirmed_row",
+      "steps": [
+        {
+          "atMs": 0,
+          "pendingRowCount": 1,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 60000,
+          "pendingRowCount": 1,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": true
+        },
+        {
+          "atMs": 60200,
+          "pendingRowCount": 1,
+          "blocked": false,
+          "found": true,
+          "confirmedRowCount": 0,
+          "expectedAllow": true
+        },
+        {
+          "atMs": 60400,
+          "pendingRowCount": 0,
+          "blocked": false,
+          "found": true,
+          "confirmedRowCount": 1,
+          "expectedAllow": true
+        },
+        {
+          "atMs": 60600,
+          "pendingRowCount": 1,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        }
+      ]
+    },
+    {
+      "name": "confirmed_row_restarts_wait",
+      "steps": [
+        {
+          "atMs": 0,
+          "pendingRowCount": 1,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 50000,
+          "pendingRowCount": 0,
+          "blocked": false,
+          "found": true,
+          "confirmedRowCount": 1,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 50200,
+          "pendingRowCount": 1,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 100000,
+          "pendingRowCount": 1,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 110200,
+          "pendingRowCount": 1,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": true
+        }
+      ]
+    },
+    {
+      "name": "highlight_without_rows_uses_block_streak",
+      "steps": [
+        {
+          "atMs": 0,
+          "pendingRowCount": 0,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 200,
+          "pendingRowCount": 0,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 400,
+          "pendingRowCount": 0,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 600,
+          "pendingRowCount": 0,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 800,
+          "pendingRowCount": 0,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 1000,
+          "pendingRowCount": 0,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 1200,
+          "pendingRowCount": 0,
+          "blocked": false,
+          "found": true,
+          "confirmedRowCount": 0,
+          "expectedAllow": true
+        },
+        {
+          "atMs": 1400,
+          "pendingRowCount": 0,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        }
+      ]
+    },
+    {
+      "name": "neutral_miss_keeps_block_streak",
+      "steps": [
+        {
+          "atMs": 0,
+          "pendingRowCount": 0,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 200,
+          "pendingRowCount": 0,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 400,
+          "pendingRowCount": 0,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 600,
+          "pendingRowCount": 0,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 800,
+          "pendingRowCount": 0,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 1000,
+          "pendingRowCount": 0,
+          "blocked": false,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 1200,
+          "pendingRowCount": 0,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 1400,
+          "pendingRowCount": 0,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": true
+        }
+      ]
+    },
+    {
+      "name": "pending_row_clears_block_streak",
+      "steps": [
+        {
+          "atMs": 0,
+          "pendingRowCount": 0,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 200,
+          "pendingRowCount": 0,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 400,
+          "pendingRowCount": 0,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 600,
+          "pendingRowCount": 0,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 800,
+          "pendingRowCount": 0,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 1000,
+          "pendingRowCount": 1,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 1200,
+          "pendingRowCount": 0,
+          "blocked": false,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 1400,
+          "pendingRowCount": 1,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        }
+      ]
+    },
+    {
+      "name": "pending_row_appearing_at_streak_limit_is_blocked",
+      "steps": [
+        {
+          "atMs": 0,
+          "pendingRowCount": 0,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 200,
+          "pendingRowCount": 0,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 400,
+          "pendingRowCount": 0,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 600,
+          "pendingRowCount": 0,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 800,
+          "pendingRowCount": 0,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 1000,
+          "pendingRowCount": 0,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 1200,
+          "pendingRowCount": 1,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        },
+        {
+          "atMs": 1400,
+          "pendingRowCount": 1,
+          "blocked": true,
+          "found": false,
+          "confirmedRowCount": 0,
+          "expectedAllow": false
+        }
+      ]
+    }
   ]
 }

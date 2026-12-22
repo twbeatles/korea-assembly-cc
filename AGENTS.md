@@ -156,6 +156,7 @@ korea-assembly-cc/
     export_text.py              # export 공통 sanitize / SRT·VTT 상대 타임코드
     subtitle_row_split.py       # multi-speaker 분할 규칙 순수 미러 (probe JS 정합)
     fallback_commit.py          # fallback 안정 관측/최대 대기 commit 게이트 순수 함수 (parity fallbackCommitGate)
+    unconfirmed_fallback.py     # 인식 중 자막의 container fallback 허용 게이트 순수 함수 (parity unconfirmedFallbackGate)
     hwpx_export.py              # 기본 HWPX 내보내기
     utils.py                    # 호환용 re-export shim
   scripts/

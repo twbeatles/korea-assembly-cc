@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
+import time
 from importlib import import_module
 from typing import TYPE_CHECKING, Any
 
@@ -13,6 +14,11 @@ from core import utils
 from core.config import Config
 from core.logging_utils import logger
 from core.models import ObservedSubtitleRow
+from core.unconfirmed_fallback import (
+    UnconfirmedFallbackGate,
+    resolve_unconfirmed_fallback_allowance,
+    update_unconfirmed_fallback_gate,
+)
 from ui.main_window_impl.contracts import CaptureDomHost
 
 
@@ -99,13 +105,17 @@ class MainWindowCaptureDomMixin(CaptureDomBase):
         filter_unconfirmed_enabled: bool = True,
     ) -> dict[str, Any]:
         """Return structured subtitle probe data aligned with the Chrome extension."""
-        # chrome unconfirmed-fallback.ts 정합: 미확정 필터로 container fallback 이
-        # 연속 N회 차단되면 다음 probe 에서 일시 허용하고, 자막을 다시 읽으면 0으로 되돌린다.
-        block_streak = int(self.__dict__.get("_unconfirmed_fallback_block_streak", 0) or 0)
-        allow_unconfirmed_fallback = block_streak >= int(
-            Config.UNCONFIRMED_FALLBACK_ALLOW_STREAK
+        # chrome unconfirmed-fallback.ts 정합: 인식 중인 줄이 있으면 확정을 기다리고,
+        # 줄 없이 하이라이트만 막으면 연속 차단 횟수로 container fallback 을 푼다.
+        now_ms = time.monotonic() * 1000
+        fallback_gate = (
+            self.__dict__.get("_unconfirmed_fallback_gate") or UnconfirmedFallbackGate()
+        )
+        fallback_allowance = resolve_unconfirmed_fallback_allowance(
+            fallback_gate, now_ms
         )
         blocked_by_unconfirmed = False
+        pending_row_count = 0
 
         def _normalize_rows(rows: object) -> list[ObservedSubtitleRow]:
             observed: list[ObservedSubtitleRow] = []
@@ -140,7 +150,7 @@ class MainWindowCaptureDomMixin(CaptureDomBase):
             try:
                 result = driver.execute_script(
                     """
-                    return (function(selectorsArg, filterUnconfirmedArg, allowUnconfirmedFallbackArg, sampleLimitArg, rawMaxCharsArg) {
+                    return (function(selectorsArg, filterUnconfirmedArg, fallbackAllowanceArg, sampleLimitArg, rawMaxCharsArg) {
                         function normalizeText(value) {
                             return String(value || '').replace(/\\s+/g, ' ').trim();
                         }
@@ -416,7 +426,8 @@ class MainWindowCaptureDomMixin(CaptureDomBase):
                         }
                         // chrome dom-probe.ts shouldBlockContainerFallbackForUnconfirmed 정합
                         function shouldBlockContainerFallback() {
-                            if (allowUnconfirmedFallbackArg) return false;
+                            if (fallbackAllowanceArg === 'always') return false;
+                            if (fallbackAllowanceArg === 'without-pending-rows' && !pendingRowCount) return false;
                             if (!filterUnconfirmedArg) return false;
                             var smiNodes = queryAllSafe('#viewSubtit .smi_word');
                             if (!smiNodes.length) return hasUnconfirmedSubtitleBackground();
@@ -424,6 +435,11 @@ class MainWindowCaptureDomMixin(CaptureDomBase):
                             return hasUnconfirmedSubtitleBackground();
                         }
                         var selectors = Array.isArray(selectorsArg) ? selectorsArg : [];
+                        var pendingRowCount = filterUnconfirmedArg
+                            ? queryAllSafe('#viewSubtit .smi_word').filter(function(node) {
+                                return !isConfirmedSubtitleNode(node);
+                            }).length
+                            : 0;
                         var blockContainerFallback = shouldBlockContainerFallback();
                         var fallbackSelectors = [
                             '#viewSubtit .incont',
@@ -439,7 +455,7 @@ class MainWindowCaptureDomMixin(CaptureDomBase):
                                 var rows = readObservedRows(selector);
                                 var preview = buildPreview(rows);
                                 if (preview) {
-                                    return { text: preview, matchedSelector: selector, found: true, rows: rows, sourceMode: 'smi-window', blockedByUnconfirmedFilter: false };
+                                    return { text: preview, matchedSelector: selector, found: true, rows: rows, sourceMode: 'smi-window', blockedByUnconfirmedFilter: false, filteredUnconfirmedCount: pendingRowCount };
                                 }
                                 continue;
                             }
@@ -448,7 +464,7 @@ class MainWindowCaptureDomMixin(CaptureDomBase):
                             if (!node) continue;
                             var text = normalizeContainerText(node);
                             if (!text) continue;
-                            return { text: text, matchedSelector: selector, found: true, rows: [], sourceMode: 'container', blockedByUnconfirmedFilter: false };
+                            return { text: text, matchedSelector: selector, found: true, rows: [], sourceMode: 'container', blockedByUnconfirmedFilter: false, filteredUnconfirmedCount: pendingRowCount };
                         }
                         if (!blockContainerFallback) {
                             for (var j = 0; j < fallbackSelectors.length; j++) {
@@ -457,15 +473,15 @@ class MainWindowCaptureDomMixin(CaptureDomBase):
                                 if (!fallbackNode) continue;
                                 var fallbackText = normalizeContainerText(fallbackNode);
                                 if (!fallbackText) continue;
-                                return { text: fallbackText, matchedSelector: fallbackSelector, found: true, rows: [], sourceMode: 'container', blockedByUnconfirmedFilter: false };
+                                return { text: fallbackText, matchedSelector: fallbackSelector, found: true, rows: [], sourceMode: 'container', blockedByUnconfirmedFilter: false, filteredUnconfirmedCount: pendingRowCount };
                             }
                         }
-                        return { text: '', matchedSelector: '', found: false, rows: [], sourceMode: '', blockedByUnconfirmedFilter: blockContainerFallback };
+                        return { text: '', matchedSelector: '', found: false, rows: [], sourceMode: '', blockedByUnconfirmedFilter: blockContainerFallback, filteredUnconfirmedCount: pendingRowCount };
                     })(arguments[0], arguments[1], arguments[2], arguments[3], arguments[4]);
                     """,
                     selectors,
                     bool(filter_unconfirmed_enabled),
-                    bool(allow_unconfirmed_fallback),
+                    fallback_allowance,
                     int(Config.UNCONFIRMED_DESCENDANT_SAMPLE_LIMIT),
                     int(Config.FALLBACK_INTERNAL_RAW_MAX_CHARS),
                 )
@@ -492,6 +508,9 @@ class MainWindowCaptureDomMixin(CaptureDomBase):
                 "blocked_by_unconfirmed_filter": bool(
                     result.get("blockedByUnconfirmedFilter", False)
                 ),
+                "filtered_unconfirmed_count": int(
+                    result.get("filteredUnconfirmedCount", 0) or 0
+                ),
             }
 
         frame_paths: list[tuple[int, ...]] = []
@@ -516,11 +535,21 @@ class MainWindowCaptureDomMixin(CaptureDomBase):
                 blocked_by_unconfirmed = blocked_by_unconfirmed or bool(
                     result.get("blocked_by_unconfirmed_filter", False)
                 )
+                pending_row_count = max(
+                    pending_row_count, int(result.get("filtered_unconfirmed_count", 0))
+                )
                 if result.get("found"):
                     self._last_subtitle_frame_path = frame_path
                     result["frame_path"] = frame_path
                     if result.get("text"):
-                        self._unconfirmed_fallback_block_streak = 0
+                        self._unconfirmed_fallback_gate = update_unconfirmed_fallback_gate(
+                            fallback_gate,
+                            now_ms,
+                            blocked=False,
+                            pending_row_count=pending_row_count,
+                            confirmed_row_count=len(result.get("rows") or []),
+                            found_text=True,
+                        )
                     return result
             finally:
                 try:
@@ -528,8 +557,14 @@ class MainWindowCaptureDomMixin(CaptureDomBase):
                 except Exception:
                     pass
 
-        if blocked_by_unconfirmed:
-            self._unconfirmed_fallback_block_streak = block_streak + 1
+        self._unconfirmed_fallback_gate = update_unconfirmed_fallback_gate(
+            fallback_gate,
+            now_ms,
+            blocked=blocked_by_unconfirmed,
+            pending_row_count=pending_row_count,
+            confirmed_row_count=0,
+            found_text=False,
+        )
         return {
             "text": "",
             "matched_selector": "",

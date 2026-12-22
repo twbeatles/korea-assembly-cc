@@ -109,6 +109,7 @@ HIDDEN_IMPORTS = [
     'core.subtitle_row_split',
     'core.subtitle_confirmation',
     'core.fallback_commit',
+    'core.unconfirmed_fallback',
     'core.live_capture',
     'core.live_capture_impl',
     'core.live_capture_impl.ledger',

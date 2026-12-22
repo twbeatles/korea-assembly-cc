@@ -31,6 +31,7 @@
 
 ### 2.1 코어 수정 이력 (v16.12 ~ v16.14.18)
 
+- `core/unconfirmed_fallback.py` 신설/`ui/main_window_impl/capture_dom.py`/`capture_browser.py`/`core/config_impl/app_config.py`: 2026-12-22 Chrome 확장 실중계 후속. 인식 중인 자막 줄이 있으면 container fallback 을 연속 차단 횟수로 풀지 않고 확정을 기다린다(최대 60초). 줄 없는 차단의 6회 규칙은 유지하되 읽는 순간 인식 중인 줄이 있으면 허용하지 않는다. suffix·병합 의미론은 바꾸지 않았다. `parity/` `unconfirmedFallbackGate` 벡터로 양쪽을 검증한다.
 - `core/subtitle_pipeline_impl/incremental.py`/`core/subtitle_pipeline.py`: 2026-12-13 중복 압축 해소. 이미 정규화·압축된 값을 받는 내부 함수 `_extract_from_compact_history`를 두고 공개 함수는 1회씩만 정규화·압축한 뒤 호출한다. `commit_live_row`/`apply_preview`는 `confirmed_compact` 계열이 이미 압축되어 있음을 호출자가 보증하고(`_histories_are_compact=True`) 재압축을 건너뛴다. 분기·반환 의미론은 바이트 단위로 불변(구 구현 대비 102,114건 차등 불일치 0건)하고 압축 횟수만 축소한다. 회귀는 `tests/test_incremental_compact_budget.py`에 있다.
 - `core/runtime_window.py` 신설/`ui/main_window_impl/persistence_runtime_*.py`: v16.14.18(2026-11-29) PROJECT_AUDIT 후속. runtime 읽기 계산(locator 정규화·창 구간 선택·슬라이스·경로 해석·세션 순회·실패 판정)을 Qt·스레드·파일 없는 순수 함수로 옮기고 mixin은 상태·캐시·I/O 경계만 담당한다(메서드명·시그니처 유지). 손상 segment는 렌더·검색에서만 건너뛰고(경고 1회 + `runtime_segment_skips`), 내보내기·세션 저장·hydrate는 엄격 실패를 유지한다. commit 경로·글로벌 히스토리 + suffix `rfind` 의미론은 변경하지 않는다. 회귀는 `tests/test_runtime_window.py`, `tests/test_runtime_segment_policy.py`, `tests/test_audit_followup_20261129.py`에 있다.
 - `core/text_utils.py`/`core/subtitle_pipeline_impl/entries.py`/`core/fallback_commit.py`: v16.14.17(2026-11-16) parity 무작위 차등 검증 후속. 결합(`_join_stream_text`)과 fallback raw trim 이 U+FEFF 도 공백으로 자른다(`strip_subtitle_whitespace` 계열). Chrome 은 U+001C–U+001F·U+0085 를 공백으로 보도록 맞췄다. 공유 계약 `capture-contract.json` `whitespace`. suffix 추출 의미론은 바꾸지 않는다.
@@ -274,7 +275,7 @@ Worker(raw) [stable hybrid: MutationObserver 우선 + structured probe fallback]
 - `_add_text_to_subtitles` 병합 조건: `ENTRY_MERGE_MAX_GAP=5`, `ENTRY_MERGE_MAX_CHARS=300`
 - fallback 경로 merge gap: `ENTRY_MERGE_MAX_GAP × FALLBACK_MERGE_GAP_FACTOR(0.4)` (최소 1초)
 - fallback 안정 관측: `FALLBACK_COMMIT_OBSERVATION_THRESHOLD = 2`, `FALLBACK_COMMIT_STABLE_MS = 400`, 최대 대기 `FALLBACK_COMMIT_MAX_WAIT_MS = 2000` (raw 가 바뀌어도 첫 미확정 관측부터), reset 시 대기 후보 선 commit
-- 미확정 판정: `UNCONFIRMED_DESCENDANT_SAMPLE_LIMIT = 96`, container 차단 허용 streak `UNCONFIRMED_FALLBACK_ALLOW_STREAK = 6`
+- 미확정 판정: `UNCONFIRMED_DESCENDANT_SAMPLE_LIMIT = 96`, container 차단 허용 streak `UNCONFIRMED_FALLBACK_ALLOW_STREAK = 6`(인식 중인 줄이 없을 때만), 인식 중인 줄의 확정 대기 `UNCONFIRMED_PENDING_ROWS_WAIT_MS = 60000`
 - 위 상수는 `parity/capture-contract.json` 과 Chrome 확장에 같은 값으로 고정된다
 - 짧은 발화 정책: 한글/영문 포함 텍스트는 길이와 무관하게 허용
 - keepalive 간격: `Config.SUBTITLE_KEEPALIVE_INTERVAL = 1.0초`

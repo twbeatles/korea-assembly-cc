@@ -335,6 +335,8 @@ class Config:
     # 미확정(인식 중) 하이라이트 판정: 하위 노드 샘플 상한, container fallback 허용 연속 차단 횟수
     UNCONFIRMED_DESCENDANT_SAMPLE_LIMIT = 96
     UNCONFIRMED_FALLBACK_ALLOW_STREAK = 6
+    # 인식 중인 자막 줄만 보일 때 확정을 기다리는 최대 시간 (Chrome 정합)
+    UNCONFIRMED_PENDING_ROWS_WAIT_MS = 60_000
 
     # 스트리밍 자막 최대 길이 (초과 시 강제 분할하여 새 타임스탬프 생성)
     STREAM_SUBTITLE_MAX_LENGTH = 300

@@ -11,6 +11,7 @@ from selenium.webdriver.chrome.options import Options
 from core import utils
 from core.config import Config
 from core.logging_utils import logger
+from core.unconfirmed_fallback import UnconfirmedFallbackGate
 from ui.main_window_common import NoBroadcastError, RecoverableWebDriverError
 from ui.main_window_impl.contracts import CaptureBrowserHost
 
@@ -453,6 +454,8 @@ class MainWindowCaptureBrowserMixin(CaptureBrowserBase):
     def _extraction_worker(self, url, selector, headless, run_id: int | None = None):
         """자막 추출 워커 스레드 (Legacy Logic Restoration)"""
         driver = None
+        # 이전 수집의 미확정 대기 시간을 이어받지 않는다.
+        self._unconfirmed_fallback_gate = UnconfirmedFallbackGate()
         terminal_success = True
         terminal_error = ""
         terminal_finalize_preview = True
