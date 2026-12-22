@@ -1,10 +1,10 @@
 {
   "payload": {
-    "artifact_url": "https://github.com/twbeatles/korea-assembly-cc/releases/download/v16.15.4/korea-assembly-cc-v16.15.4.exe",
-    "expires_at": "2027-12-22T06:40:03Z",
-    "sha256": "db1297a62758577d07b3cbe6f033e7da7fab38dc391bb2e7b59b7f4bd39df858",
-    "size": 62718116,
-    "version": "16.15.4"
+    "artifact_url": "https://github.com/twbeatles/korea-assembly-cc/releases/download/v16.16.0/korea-assembly-cc-v16.16.0.exe",
+    "expires_at": "2027-12-22T22:54:40Z",
+    "sha256": "83762fc0b057a3d2fc0ae274b7ec5c42f26d7ba59f28e8a0b1ca76b38bbe6b77",
+    "size": 62736505,
+    "version": "16.16.0"
   },
-  "signature": "xujonhyKMCuQshRDpT/46uvof/sMKaV9NS/xM14H8NgPyvL1I3fuR0Zd0sTkQZgqYZIHyMN/FinEr6jObpTTCA=="
+  "signature": "iqHxVNICmbLedHZ5TgSltVWkzLGP/jzDrff6P7NSAk75a7XvFW5rEhkB+t7u8a83NA/lit4yU8TUdbCl/CUuAA=="
 }
