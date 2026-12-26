@@ -49,4 +49,4 @@ python scripts/check_parity_sync.py   # KOREA_ASSEMBLY_CC_CHROME_DIR 로 확장 
 4. 데스크톱 코어 의미론 변경이면 데스크톱 `PIPELINE_LOCK.md` §2.1 이력을 남긴다.
 5. 의도적으로 다르게 두는 항목은 `capture-contract.json` 의 `intentionalDifferences` 에 이유와 함께 적는다.
 
-자세한 대조 결과와 이력은 Chrome 저장소 `DESKTOP_PARITY.md`, 데스크톱 저장소 `docs/CHROME_EXTENSION_PARITY.md` 를 본다.
+자세한 대조 결과와 이력은 Chrome 저장소 `docs/reference/DESKTOP_PARITY.md`, 데스크톱 저장소 `docs/CHROME_EXTENSION_PARITY.md` 를 본다.

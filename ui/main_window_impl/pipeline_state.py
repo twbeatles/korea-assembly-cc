@@ -27,6 +27,7 @@ from core.fallback_commit import (
     decide_fallback_commit,
 )
 from core.logging_utils import logger
+from core.subtitle_pipeline_impl.entry_policy import find_reobserved_row_entry
 from core.models import CaptureSessionState, ObservedSubtitleRow, SubtitleEntry
 from core.subtitle_pipeline import (
     LiveRowCommitMeta,
@@ -688,6 +689,35 @@ class MainWindowPipelineStateMixin(PipelineStateBase):
                         if was_structured and row_change.is_new and not replay_possible
                         else initial_baseline
                     )
+                    # 화면이 잠깐 비었다가 같은 줄이 다시 그려지면 ledger 와 이력이
+                    # 모두 비어 있으므로, 저장한 entry 를 key·본문으로 찾는다.
+                    reobserved = (
+                        None
+                        if was_structured
+                        else find_reobserved_row_entry(
+                            self.capture_state.entries,
+                            row_change.key,
+                            live_row.text,
+                        )
+                    )
+                    if reobserved and reobserved.entry_id:
+                        baseline_compact = ""
+                        self.live_capture_ledger = mark_live_row_committed(
+                            set_live_row_baseline(
+                                self.live_capture_ledger, row_change.key, ""
+                            ),
+                            row_change.key,
+                            reobserved.entry_id,
+                        )
+                        if reobserved.compact_text == utils.compact_subtitle_text(
+                            live_row.text
+                        ):
+                            continue
+                        live_row = get_live_row(
+                            self.live_capture_ledger, row_change.key
+                        )
+                        if not live_row:
+                            continue
 
                 meta = LiveRowCommitMeta(
                     selector=live_row.selector or selector,

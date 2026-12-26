@@ -13,11 +13,34 @@ from typing import Optional
 
 from core import utils
 from core.config import Config
+from core.live_capture_impl.ledger import LIVE_LEDGER_MAX_ROWS
 from core.models import SubtitleEntry
-from core.subtitle_pipeline_impl.types import PipelineSourceMeta
+from core.subtitle_pipeline_impl.types import MIN_COMPACT_ANCHOR, PipelineSourceMeta
 
 _KNOWN_SPEAKER_CHANNELS = ("primary", "secondary")
 FALLBACK_SOURCE_MODES = ("container", "fallback")
+
+
+def find_reobserved_row_entry(
+    entries: list[SubtitleEntry],
+    key: str,
+    text: str,
+) -> Optional[SubtitleEntry]:
+    """초기화 뒤 다시 보인 줄을 이미 저장한 entry 에 연결한다.
+
+    key 와 본문이 모두 같거나, 충분히 긴 저장 본문이 이어서 늘어난 경우만 같은 줄이다.
+    """
+    compact = utils.compact_subtitle_text(text)
+    for entry in reversed(entries[-LIVE_LEDGER_MAX_ROWS:]):
+        if entry.source_node_key != key:
+            continue
+        stored = entry.compact_text
+        if stored == compact or (
+            len(stored) >= MIN_COMPACT_ANCHOR and compact.startswith(stored)
+        ):
+            return entry
+        return None
+    return None
 
 
 def is_fallback_source_mode(source_mode: str) -> bool:

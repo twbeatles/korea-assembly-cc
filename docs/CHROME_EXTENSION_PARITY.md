@@ -120,6 +120,12 @@
 
 ---
 
+## 4.3 초기화 뒤 같은 줄 재관측 (2026-12-26)
+
+화면이 잠깐 비었다가 같은 `stxt{N}` 줄이 다시 그려지면 ledger 와 확정 이력이 모두 비어 같은 문장이 다시 저장됐습니다.
+`entry_policy.find_reobserved_row_entry` 가 key 와 본문(또는 10자 이상에서 이어 자란 본문)이 같은 entry 를 찾아 연결합니다.
+확장의 `findReobservedRowEntry` 와 같은 규칙이며 계약 `pipeline.linkReobservedRowsAfterReset` 로 고정했습니다.
+
 ## 4.1 정합 작업 이력 (2026-10-22)
 
 사이트 실측(국정감사 기간, `openos_util.js` v=20261020)과 양쪽 코드 줄 단위 대조 결과.

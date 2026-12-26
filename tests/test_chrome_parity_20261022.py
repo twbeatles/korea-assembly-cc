@@ -208,3 +208,50 @@ def test_keepalive_extends_when_structured_preview_ends_with_last_entry() -> Non
     mismatch = apply_keepalive(state, "마지막 줄입니다 그리고 새 줄", later + timedelta(seconds=1))
     assert mismatch.changed is False
     assert entry.end_time == later
+
+
+def _row_payload(*rows: tuple[str, str]) -> dict[str, Any]:
+    return {
+        "raw": " ".join(text for _key, text in rows),
+        "rows": [
+            {"nodeKey": key, "text": text, "unstableKey": False} for key, text in rows
+        ],
+        "selector": "#viewSubtit .smi_word",
+        "source_mode": "smi-window",
+    }
+
+
+def test_rows_redrawn_after_reset_are_not_saved_twice() -> None:
+    win = _build_window()
+    first = "첫 번째 안건을 상정합니다"
+    growing = "두 번째 안건을 설명드리겠습니다"
+    win._apply_structured_preview_payload(
+        _row_payload(("stxt0", first), ("stxt1", growing)), now=NOW
+    )
+
+    win._schedule_deferred_subtitle_reset("test")
+    win._commit_scheduled_subtitle_reset()
+    assert win.capture_state.confirmed_compact == ""
+
+    longer = f"{growing} 이어서 말씀드립니다"
+    win._apply_structured_preview_payload(
+        _row_payload(("stxt0", first), ("stxt1", longer), ("stxt2", first)),
+        now=NOW + timedelta(seconds=10),
+    )
+
+    assert _texts(win) == [first, longer, first]
+
+
+def test_reused_key_after_reset_keeps_the_earlier_entry() -> None:
+    win = _build_window()
+    first = "첫 번째 안건을 상정합니다"
+    other = "산회를 선포합니다"
+    win._apply_structured_preview_payload(_row_payload(("stxt0", first)), now=NOW)
+    win._schedule_deferred_subtitle_reset("test")
+    win._commit_scheduled_subtitle_reset()
+
+    win._apply_structured_preview_payload(
+        _row_payload(("stxt0", other)), now=NOW + timedelta(seconds=10)
+    )
+
+    assert _texts(win) == [first, other]
