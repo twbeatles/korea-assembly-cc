@@ -147,7 +147,7 @@ pyinstaller --clean subtitle_extractor.spec
 - [ ] 포인터 없는 수동 복구, 손상 포인터 안내, 후보 검색 취소·최종 완료 직전 취소 시 현재 세션 보존
 - [ ] 후보 1,000개·전체 256MiB·탐색 경로 10,000개 상한과 진행 표시 확인. 초과 시 부분 후보를 정상 결과로 적용하지 않음
 - [ ] Windows native/비native 파일 대화상자의 timer 동작 차이와 최종 저장 상태를 각각 확인
-- [ ] Windows 3.10 및 macOS/Linux 3.15 compatibility job의 실제 결과 확인. 설정 추가를 통과 결과로 간주하지 않음
+- [ ] Windows 3.10 및 macOS/Linux 3.15 compatibility job의 실제 결과 확인(main 푸시·수동 실행의 전체 매트릭스 기준. PR은 Ubuntu/3.15 축소 검사만 실행). 설정 추가를 통과 결과로 간주하지 않음
 
 ### 큐 포화 순서 감사 후속 (2026-11-07 / 2026-11-08)
 

@@ -21,7 +21,12 @@ def _python_versions(text: str) -> list[str]:
 
 
 def test_release_builds_with_same_python_as_ci() -> None:
-    assert _python_versions(RELEASE) == _python_versions(CI) == ["3.15"]
+    assert _python_versions(RELEASE) == ["3.15"]
+    ci_versions = _python_versions(CI)
+    # PR 축소 잡 추가로 python-version 고정값이 복수 존재할 수 있다.
+    # 계약은 CI의 고정값이 전부 3.15이며 릴리스와 일치하는 것이다.
+    assert ci_versions, "CI must pin python-version explicitly"
+    assert set(ci_versions) == {"3.15"}
 
 
 def test_release_frozen_smoke_waits_for_gui_exe_exit_code() -> None:

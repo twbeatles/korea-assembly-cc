@@ -5,9 +5,31 @@ name: CI
 on:
   push:
     branches: [main, master]
+    # 코드 동작에 영향을 주지 않는 변경(문서·릴리스 매니페스트)은
+    # 전체 매트릭스 실행에서 제외한다. 브랜치 보호 규칙이 없어
+    # 필수 상태 검사 누락으로 병합이 막힐 위험이 없음을 확인했다.
+    # 워크플로 파일 자체(.github/**) 변경은 항상 실행된다.
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "updates/latest.json"
   pull_request:
     branches: [main, master]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "updates/latest.json"
   workflow_dispatch:
+
+# 최소 권한: 이 워크플로는 읽기만 수행한다.
+permissions:
+  contents: read
+
+# 동일 ref의 이전 실행은 취소하고 최신 변경만 검증한다.
+# 배포·릴리스 작업이 없어 cancel-in-progress가 안전하다.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
@@ -60,6 +82,10 @@ jobs:
         with:
           name: pipeline-timing
           path: timing.json
+          retention-days: 7
+          # 측정 스크립트가 예외로 중단되면 파일이 없을 수 있다.
+          # 게이트 실패 자체는 앞 단계 종료 코드로 이미 기록된다.
+          if-no-files-found: warn
 
       - name: x64 Rust unit-cost report (A-2)
         # 보고용(게이트 아님): r3/tu 워크로드를 Rust 활성·폴백 두 모드로 재어
@@ -73,6 +99,7 @@ jobs:
         with:
           name: rust-unit-cost
           path: rust_unit_cost.json
+          retention-days: 7
 
       - name: Run pytest
         # fixture 계약(budget·manifest·rollback 등)은 전체 실행에 포함되므로
@@ -85,8 +112,13 @@ jobs:
           --deselect tests/test_pyright_regression.py::test_pyright_reports_zero_workspace_errors_in_process
           --deselect tests/test_pyright_regression.py::test_pyright_reports_zero_workspace_errors_subprocess
 
+  # PR에서는 compatibility-pr(단일 조합)만 실행하고,
+  # 전체 매트릭스는 main/master 푸시·수동 실행에서 검증한다.
+  # PR 본잡(test, Windows/3.15 전체 스위트)은 그대로 유지되므로
+  # PR 단계의 검증 공백은 Linux 이식성 1축으로 축소되는 데 그친다.
   compatibility:
     name: Source compatibility (${{ matrix.os }}, Python ${{ matrix.python }})
+    if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
       matrix:
@@ -114,6 +146,50 @@ jobs:
           cache-dependency-path: requirements-dev.txt
       - name: Install Linux Qt runtime dependencies
         if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libopengl0 libxkbcommon0 libdbus-1-3 libnss3 libasound2t64
+      - name: Install pinned dependencies
+        run: python -m pip install -r requirements-dev.txt
+      - name: Portable boundaries
+        run: >-
+          python -m pytest
+          tests/test_audit_followup_20261105.py
+          tests/test_audit_followup_20261107.py
+          tests/test_audit_followup_20261108.py
+          tests/test_resource_budget.py
+          tests/test_database_save_idempotency.py
+          tests/test_recovery_candidates.py
+          tests/test_url_policy.py -q --tb=short
+      - name: Isolated source window smoke
+        run: >-
+          python "국회의사중계 자막.py" --smoke --smoke-instantiate-window
+          --smoke-storage-dir "${{ runner.temp }}/kacc-smoke"
+          --smoke-output "${{ runner.temp }}/kacc-smoke-result.json"
+
+  # PR용 축소 호환 검사. 본잡이 Windows/3.15 전체 스위트를 이미 돌리므로
+  # 여기서는 실측 가장 빠른 축(ubuntu/3.15)으로 Linux 이식성만 확인한다.
+  # Windows/3.10·macOS는 main/master 푸시·수동 실행의 전체 매트릭스에서 검증한다.
+  # 위 compatibility 잡과 스텝을 동일하게 유지할 것(드문 변경이므로 복제 유지).
+  compatibility-pr:
+    name: Source compatibility PR quick (ubuntu-latest, Python 3.15)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: utf-8
+      QT_QPA_PLATFORM: offscreen
+      QTWEBENGINE_DISABLE_SANDBOX: "1"
+      QTWEBENGINE_CHROMIUM_FLAGS: --no-sandbox --disable-gpu
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - name: Install Linux Qt runtime dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y libegl1 libgl1 libopengl0 libxkbcommon0 libdbus-1-3 libnss3 libasound2t64

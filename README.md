@@ -114,7 +114,7 @@ TXT, SRT, VTT, CSV, DOCX, HWPX, HWP, RTF, JSON 세션
 
 ### 1. Python 설치
 
-Python **3.10 이상**에서 동작합니다. 전체 CI는 Windows/Python **3.15**이며, 호환성 작업은 Windows/3.10과 macOS·Linux/3.15에서 핵심 회귀·격리 저장소 창 생성 smoke를 실행하도록 구성했습니다. 실제 CI 통과 여부는 해당 실행 결과로 확인하세요.
+Python **3.10 이상**에서 동작합니다. 전체 CI는 Windows/Python **3.15**이며, 호환성 작업은 Windows/3.10과 macOS·Linux/3.15에서 핵심 회귀·격리 저장소 창 생성 smoke를 실행하도록 구성했습니다. PR에서는 본잡 + Ubuntu/3.15 축소 호환 검사만 실행하고, 전체 매트릭스는 main 푸시·수동 실행에서 검증합니다. 실제 CI 통과 여부는 해당 실행 결과로 확인하세요.
 개발·검증·빌드 시 `requirements-dev.txt` 핀을 그대로 설치하세요.  
 [Python 공식 사이트](https://www.python.org/downloads/)에서 다운로드하세요.
 

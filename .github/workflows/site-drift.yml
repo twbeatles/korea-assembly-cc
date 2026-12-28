@@ -10,6 +10,10 @@ name: Site drift check
 on:
   workflow_dispatch:
 
+# 최소 권한: 이 워크플로는 읽기만 수행한다.
+permissions:
+  contents: read
+
 jobs:
   drift:
     name: live-list drift report
@@ -47,6 +51,7 @@ jobs:
         with:
           name: drift-report
           path: drift-report.json
+          retention-days: 7
 
   live-smoke:
     name: live contract smoke
