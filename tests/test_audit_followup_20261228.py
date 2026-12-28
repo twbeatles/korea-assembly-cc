@@ -241,6 +241,13 @@ def test_backpressure_from_worker_thread_uses_control_queue(
     monkeypatch.setattr(win, "_show_toast", lambda *a, **_k: direct_calls.append("toast"))
     monkeypatch.setattr(Config, "OVERFLOW_DROP_NOTICE_INTERVAL", 0.0)
     win._queue_backpressure_notice_at = {}
+    # 픽스처가 쌓은 위원회 캐시 결과 등 오래된 control 메시지를 비운다.
+    _app.processEvents()
+    while True:
+        try:
+            win.app_control_queue.get_nowait()
+        except queue.Empty:
+            break
 
     errors: list[BaseException] = []
 
@@ -255,8 +262,16 @@ def test_backpressure_from_worker_thread_uses_control_queue(
     thread.join(timeout=10)
     assert not errors
     assert direct_calls == []
-    queued = win.app_control_queue.get_nowait()
-    assert queued[0] == "queue_backpressure_notice"
+    found = None
+    while True:
+        try:
+            item = win.app_control_queue.get_nowait()
+        except queue.Empty:
+            break
+        if item[0] == "queue_backpressure_notice":
+            found = item
+    assert found is not None
+    queued = found
 
     handled: list[str] = []
     monkeypatch.setattr(win, "_set_status", lambda *a, **_k: handled.append("status"))
