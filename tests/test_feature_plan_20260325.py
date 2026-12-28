@@ -4,6 +4,7 @@ import json
 import os
 import threading
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -496,6 +497,15 @@ def test_preset_export_import_round_trip_preserves_committee_and_custom(
         "getOpenFileName",
         lambda *_args, **_kwargs: (str(export_path), ""),
     )
+
+    class _QuestionBox:
+        StandardButton = SimpleNamespace(Yes=1, No=0)
+
+        @staticmethod
+        def question(*_args, **_kwargs):
+            return 1
+
+    monkeypatch.setattr(ui_mod, "QMessageBox", _QuestionBox)
     MainWindow._import_presets(target)
 
     assert target.committee_presets == source.committee_presets

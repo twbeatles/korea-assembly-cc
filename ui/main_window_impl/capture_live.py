@@ -188,7 +188,7 @@ class MainWindowCaptureLiveMixin(CaptureLiveBase):
                         {"xcode": xcode, "xcgcd": xcgcd},
                     )
                     name = data.get("xname", "").strip()
-                    self._add_to_history(new_url, name)
+                    self._add_to_history(new_url, name or None)
                     idx = self.url_combo.findData(new_url)
                     if idx >= 0:
                         self.url_combo.setCurrentIndex(idx)

@@ -319,6 +319,17 @@ class MainWindowViewEditingMixin(ViewEditingBase):
 
         self._run_after_full_session_hydrated("자막 편집", continue_edit)
 
+    def _clear_search_state_after_entry_delete(self) -> None:
+        # 삭제 뒤 옛 검색 위치가 남아 다음 찾기가 엉뚱한 자막으로
+        # 이동하던 문제를 막기 위해 검색 상태를 비운다.
+        self.search_matches = []
+        self.search_idx = 0
+        self._search_focus_entry_index = None
+        self._pending_search_focus_query = ""
+        search_count = self.__dict__.get("search_count")
+        if search_count is not None:
+            search_count.setText("")
+
     def _delete_subtitle(self):
         if self._is_runtime_mutation_blocked("자막 삭제"):
             return
@@ -417,6 +428,7 @@ class MainWindowViewEditingMixin(ViewEditingBase):
                             self._cached_total_chars -= entry.char_count
                             self._cached_total_words -= entry.word_count
                             del self.subtitles[row]
+                    self._clear_search_state_after_entry_delete()
                     self._refresh_text(force_full=True)
                     self._update_count_label()
                     self._mark_session_dirty()

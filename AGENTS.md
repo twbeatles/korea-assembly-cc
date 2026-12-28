@@ -5,7 +5,7 @@
 ## 1. 프로젝트 개요
 
 - **목표**: 국회 의사중계 웹사이트에서 AI 자막을 실시간으로 추출하고 저장
-- **버전**: v16.15.3
+- **버전**: v16.16.0
 - **핵심 가치**:
   - **실시간 스트리밍 자막** (stable row 즉시, 일반 자막 fallback 은 안정 관측 400ms·최대 2초 안 commit)
   - 안정적인 멀티스레딩 아키텍처
@@ -124,7 +124,7 @@ Raw Text(Observer/폴링) → preview 메시지 → _prepare_preview_raw(정규�
 ### 4.5 신규 기능 추가 체크리스트 (PROJECT_AUDIT 2026-12-05 후속)
 - **파일 쓰기**: `core/file_io.py` 원자 저장(`tempfile` + `fsync` + `os.replace`)을 사용하고, 같은 path 동시 저장은 `canonical_path_key` 기반 중복 가드로 막는다.
 - **DB 쓰기**: `operation_id` 멱등 저장을 유지하고, 스키마 변경은 additive migration + 기존 private 메서드 표면을 유지한다.
-- **큐·스레딩**: capture 메시지는 worker 큐, 저장/DB/UI는 control 큐. `run_id` envelope와 sequence 순서를 깨지 않는다. 포화 시 drop은 카운터·토스트로 알린다.
+- **큐·스레딩**: capture 메시지는 worker 큐, 저장/DB/UI는 control 큐. `run_id` envelope와 sequence 순서를 깨지 않는다. 포화 시 drop·병합은 `queue_drops` 카운터와 토스트로 알린다(병합된 스트림 메시지도 계수에 포함). 큐 콜백 안에서는 모달을 열지 않고 `QTimer.singleShot(0, …)`으로 넘기며, 백그라운드 스레드에서는 Qt 위젯을 직접 건드리지 않고 control 큐(`queue_backpressure_notice`)로 넘긴다.
 - **파이프라인 의미론**: `parity/` 계약·벡터를 먼저 고치고 `tests/test_parity_contract.py`를 통과시킨다. Rust 포트가 닿는 함수는 `tests/test_rust_python_parity.py` 차등 테스트도 통과해야 한다(x64 필수, ARM64 skip 허용).
 - **네이티브 확장**: `.pyd` 재빌드 시 `python scripts/record_rust_port_hashes.py`로 manifest를 갱신하고 함께 커밋한다. 릴리스는 frozen smoke `rust_ports` 전 true가 조건이다(`--require-rust-ports`, ARM64 릴리스는 조건 분리).
 - **UI**: 색은 팔레트 토큰만 쓰고(글자 대비 4.5:1 테스트), 아이콘은 `ui/icons.py`에 추가한다. 자막 본문·미리보기 QSS에 `font-size`를 넣지 않는다(글자 크기 설정이 무효가 된다).
@@ -264,9 +264,19 @@ korea-assembly-cc/
 | `_show_db_history()` | **세션 히스토리 조회 (#26)** |
 | `_show_db_search()` | **자막 통합 검색 (#26)** |
 
-## 6. 최신 변경 요약 (v16.16.0 기준)
+## 6. 최신 변경 요약 (v16.16.1 기준)
 
-**버전**: v16.16.0
+**버전**: v16.16.1
+
+### 감사 후속 수정 (v16.16.1, 2026-12-28, PROJECT_AUDIT 2026-12-28)
+- **ISSUE-001·002** 큐 콜백 안 모달을 `QTimer.singleShot(0, …)`으로 넘긴다(`_defer_after_queue_drain`). 결과·실패·업데이트 분기 전체가 대상이며, 직접 호출한 기존 테스트는 동기로 그대로 동작한다. 작업 중에도 닫기 버튼은 활성화 유지
+- **ISSUE-002 보완** 큐 병합으로 덮어쓴 스트림 메시지도 `queue_drops`에 기록한다. **ISSUE-004** 백그라운드 스레드에서는 Qt 위젯을 직접 건드리지 않고 control 큐(`queue_backpressure_notice`)로 넘겨 GUI 스레드에서 안내한다
+- **ISSUE-003** 마지막 줄 수정과 새 줄 추가가 한 번에 오면 직전 마지막 항목이 바뀌었는지 확인하고 그 항목부터 다시 그린다. **H-2** 렌더 패치 위치를 UTF-16 단위로 계산해 이모지 포함 줄의 어긋남을 막는다
+- **ISSUE-005** 문장 정리 뒤 원본 구간을 문장 길이 비율로 나눠 각 조각에 시작·끝 시각을 준다(SRT/VTT 겹침 해소, 기존 `test_reflow.py` 기대값 갱신)
+- **ISSUE-006** 파일 → 종료(Ctrl+Q)를 트레이 완전 종료와 같은 경로(`_quit_from_tray`)에 연결한다. **ISSUE-007** 자막 삭제 뒤 검색 상태·카운트를 비운다. **ISSUE-008** URL 태그 기본값을 `None`으로 바꿔 빈 문자열(삭제)과 지정 안 함을 구분한다. **ISSUE-009** 검색 날짜를 해석한 날짜로 비교하고 `YYYY-MM-DD`로 통일해 DB에 넘긴다
+- **공백** 프리셋 가져오기가 `presets` 키(앱 저장본)도 읽고, 같은 이름 덮어쓰기 전에 한 번만 확인한다. 세션 버전 확인은 major.minor가 같으면 패치 차이를 묻지 않는다
+- **회귀**: `tests/test_audit_followup_20261228.py` 16건. 전체 pytest 939 passed·22 skipped, pyright 0 errors
+- 이전 버전 메모는 [`CHANGELOG.md`](CHANGELOG.md)를 본다. 버전 변경 시 수정 파일은 `README.md` 첫 줄 + `CHANGELOG.md` + `AGENTS.md`(§6) 3개다.
 
 ### UI/UX 전면 점검 (v16.16.0, 2026-12-23)
 - 화면 재배치, 수집 중에도 도구 줄 유지, `F11` 자막만 보기, 선 아이콘(`ui/icons.py`), 기본 글자 크기 12pt(`caption_font_size`)

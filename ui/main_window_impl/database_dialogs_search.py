@@ -98,12 +98,23 @@ class MainWindowDatabaseDialogsSearchMixin(MainWindowHost):
             self._update_db_search_loaded_label()
 
     @staticmethod
-    def _is_valid_search_date(value: str) -> bool:
+    def _parse_search_date(value: str):
+            """`YYYY-MM-DD` (월·일 1~2자리 허용)를 date로 해석한다."""
+            text = str(value or "").strip()
+            if not text:
+                return None
+            parts = text.split("-")
+            if len(parts) != 3:
+                return None
             try:
-                datetime.strptime(value, "%Y-%m-%d")
+                year, month, day = (int(part) for part in parts)
+                return datetime(year, month, day).date()
             except Exception:
-                return False
-            return True
+                return None
+
+    @staticmethod
+    def _is_valid_search_date(value: str) -> bool:
+            return MainWindowDatabaseDialogsSearchMixin._parse_search_date(value) is not None
 
     def _format_search_filter_summary(self, filters: dict[str, Any]) -> str:
             parts: list[str] = []
@@ -237,13 +248,20 @@ class MainWindowDatabaseDialogsSearchMixin(MainWindowHost):
                         edit.setFocus()
                 start = date_from_edit.text().strip()
                 end = date_to_edit.text().strip()
-                if not first_error and start and end and start > end:
-                    first_error = "종료일이 시작일보다 빠릅니다."
-                    set_state_property(date_to_edit, "invalid", "true")
-                    date_to_edit.setFocus()
+                start_date = self._parse_search_date(start) if start else None
+                end_date = self._parse_search_date(end) if end else None
+                if not first_error and start_date is not None and end_date is not None:
+                    if end_date < start_date:
+                        first_error = "종료일이 시작일보다 빠릅니다."
+                        set_state_property(date_to_edit, "invalid", "true")
+                        date_to_edit.setFocus()
                 error_label.setText(first_error)
                 error_label.setVisible(bool(first_error))
                 if not first_error:
+                    if start_date is not None:
+                        date_from_edit.setText(start_date.isoformat())
+                    if end_date is not None:
+                        date_to_edit.setText(end_date.isoformat())
                     dialog.accept()
 
             button_row = QHBoxLayout()

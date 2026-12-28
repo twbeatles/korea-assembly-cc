@@ -99,6 +99,7 @@
 - `_add_text_to_subtitles`: 병합 기준 하드코딩 제거, Config 상수(`ENTRY_MERGE_MAX_GAP=5`, `ENTRY_MERGE_MAX_CHARS=300`)로 일원화
 - `_merge_sessions`: 중복 제거 정책을 텍스트-only에서 `정규화 텍스트 + 시간 버킷(30초)` 기준으로 개선
 - `closeEvent`/백그라운드 실행 경로: 공통 레지스트리 기반 종료 drain (`신규 작업 차단 -> inflight 대기 -> 자원 정리`)
+- v16.16.1(2026-12-28) PROJECT_AUDIT 후속: 큐 콜백 안 모달을 `QTimer.singleShot(0, …)`으로 넘기고(`_defer_after_queue_drain`), 백그라운드 스레드 UI 접근을 control 큐로 넘기며(`queue_backpressure_notice`), 병합된 스트림 메시지를 `queue_drops`에 기록한다. 수신 순서·coalescing·run_id envelope 정책은 유지한다. 증분 렌더 잔상 패치(`view_render.py`)와 문장 정리 시각 분배(`core/reflow.py` `_split_entry_by_sentences`)는 표시·내보내기 레이어 변경이다. `_process_raw_text`·`_extract_new_part`·`_extract_stream_delta`·`_slice_incremental_part`와 글로벌 히스토리 + suffix `rfind` 의미론은 변경하지 않는다. 회귀는 `tests/test_audit_followup_20261228.py`에 있다.
 
 ### 2.3 구조 분리 이력 (v16.14.0 ~ v16.14.7)
 - `ui/main_window.py`는 파사드로 축소되고, 실제 책임은 `ui/main_window_capture.py`, `ui/main_window_pipeline.py`, `ui/main_window_view.py`, `ui/main_window_persistence.py`, `ui/main_window_database.py`, `ui/main_window_ui.py`로 분리되었다.

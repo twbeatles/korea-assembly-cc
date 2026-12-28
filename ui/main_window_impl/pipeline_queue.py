@@ -50,6 +50,7 @@ COALESCED_WORKER_MESSAGE_ORDER = (
     "keepalive",
 )
 COALESCED_CONTROL_MESSAGE_TYPES = {
+    "queue_backpressure_notice",
     "recovery_scan_done",
     "recovery_scan_progress",
     "db_task_error",
@@ -403,6 +404,13 @@ class MainWindowPipelineQueueMixin(PipelineQueueBase):
             notice_key="overflow_drop",
         )
 
+    @staticmethod
+    def _is_gui_thread() -> bool:
+        try:
+            return threading.current_thread() is threading.main_thread()
+        except Exception:
+            return True
+
     def _notify_worker_queue_backpressure(self, message: str, *, notice_key: str) -> None:
         self._ensure_queue_backpressure_state()
         try:
@@ -415,6 +423,16 @@ class MainWindowPipelineQueueMixin(PipelineQueueBase):
         if now - last_at < float(Config.OVERFLOW_DROP_NOTICE_INTERVAL):
             return
         self._queue_backpressure_notice_at[notice_key] = now
+        if not self._is_gui_thread():
+            # Qt 위젯은 GUI 스레드에서만 다뤄야 한다. 수집 스레드에서는
+            # control 큐로 넘겨 GUI 스레드의 큐 처리에서 안내한다.
+            try:
+                self._emit_control_message(
+                    "queue_backpressure_notice", {"message": message}
+                )
+            except Exception:
+                logger.debug("queue backpressure control 전달 실패", exc_info=True)
+            return
         try:
             status_setter = getattr(self, "_set_status", None)
             if callable(status_setter):
@@ -515,6 +533,15 @@ class MainWindowPipelineQueueMixin(PipelineQueueBase):
             self._worker_message_coalesce_total = int(
                 self._worker_message_coalesce_total or 0
             ) + 1
+            if str(msg_type) in ORDERED_STREAM_MESSAGE_TYPES:
+                # 병합으로 덮어쓴 중간 상태도 유실로 기록한다. 최신 스냅샷은
+                # 살리지만 그 사이 줄은 복원되지 않을 수 있다(ISSUE-002).
+                try:
+                    increment = getattr(self, "_increment_capture_quality", None)
+                    if callable(increment):
+                        increment("queue_drops", 1)
+                except Exception:
+                    logger.debug("병합 유실 계수 기록 실패", exc_info=True)
         if msg_type == "keepalive":
             return
         self._notify_worker_queue_backpressure(
@@ -596,13 +623,23 @@ class MainWindowPipelineQueueMixin(PipelineQueueBase):
         if now - last_at < 30.0:
             return
         last_at_map[msg_type] = now
+        dropped_message = (
+            f"내부 메시지 큐 포화로 메시지({msg_type})가 일시 드롭되었습니다."
+        )
+        if not self._is_gui_thread():
+            # 백그라운드 스레드에서는 Qt 위젯을 직접 건드리지 않고
+            # control 큐로 넘겨 GUI 스레드에서 안내한다.
+            try:
+                self._emit_control_message(
+                    "queue_backpressure_notice", {"message": dropped_message}
+                )
+            except Exception:
+                logger.debug("dropped control 메시지 전달 실패", exc_info=True)
+            return
         try:
             status_setter = getattr(self, "_set_status", None)
             if callable(status_setter):
-                status_setter(
-                    f"내부 메시지 큐 포화로 메시지({msg_type})가 일시 드롭되었습니다.",
-                    "warning",
-                )
+                status_setter(dropped_message, "warning")
         except Exception:
             logger.debug("dropped control 메시지 상태 표시 실패", exc_info=True)
 

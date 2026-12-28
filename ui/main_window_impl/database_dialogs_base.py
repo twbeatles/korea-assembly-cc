@@ -34,9 +34,11 @@ class MainWindowDatabaseDialogsBaseMixin(MainWindowHost):
 
             if load_btn is not None:
                 load_btn.setEnabled((not busy) and (not self.is_running))
-            for btn in (delete_btn, close_btn):
-                if btn is not None:
-                    btn.setEnabled(not busy)
+            if delete_btn is not None:
+                delete_btn.setEnabled(not busy)
+            # 작업 중에도 닫기 버튼은 쓸 수 있어야 한다(ISSUE-001).
+            if close_btn is not None:
+                close_btn.setEnabled(True)
             if more_btn is not None:
                 more_btn.setEnabled((not busy) and bool(state.get("has_more", False)))
             if list_widget is not None:
@@ -65,8 +67,9 @@ class MainWindowDatabaseDialogsBaseMixin(MainWindowHost):
             for btn in (load_btn, focus_btn):
                 if btn is not None:
                     btn.setEnabled((not busy) and (not self.is_running))
+            # 작업 중에도 닫기 버튼은 쓸 수 있어야 한다(ISSUE-001).
             if close_btn is not None:
-                close_btn.setEnabled(not busy)
+                close_btn.setEnabled(True)
             if more_btn is not None:
                 more_btn.setEnabled((not busy) and bool(state.get("has_more", False)))
             if list_widget is not None:

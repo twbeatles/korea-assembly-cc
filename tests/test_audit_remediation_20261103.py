@@ -265,6 +265,13 @@ def test_json_entry_limit_and_late_cancel_preserve_current_session(qt_window, tm
     monkeypatch.setattr(pipeline_messages._pipeline_public().QMessageBox, "critical", lambda *args: errors.append(args))
     assert win._start_session_load_from_path(str(path))
     wait_load(win, app)
+    # 실패 안내는 큐 콜백 안 모달을 피하려고 이벤트 루프 다음 차례로
+    # 넘긴다(ISSUE-001·002). 로드가 끝난 뒤 한 박자 더 돌려준다.
+    deadline = time.monotonic() + 5.0
+    while not errors and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    app.processEvents()
     assert errors and win.subtitles[0].entry_id == current
     monkeypatch.setattr(Config, "SESSION_RESOURCE_MAX_ENTRIES", 2)
     # Cancel after the worker has queued done but before the GUI consumes it.

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import time
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -54,7 +55,7 @@ def test_search_selection_uses_qt_utf16_offsets_after_emoji(qt_window):
 
 @pytest.mark.parametrize("mode", ["false", "partial", "insert_false", "success"])
 def test_hwp_failure_preserves_existing_file_and_reports_failure(qt_window, tmp_path, monkeypatch, mode):
-    win, _app = qt_window
+    win, app = qt_window
     win._replace_subtitles_and_refresh([SubtitleEntry("내보낼 자막", NOW)])
     target = tmp_path / "기존 파일.hwp"
     target.write_bytes(b"original-document")
@@ -102,6 +103,14 @@ def test_hwp_failure_preserves_existing_file_and_reports_failure(qt_window, tmp_
     win._save_hwp()
     win._wait_active_background_threads(timeout=5)
     win._process_message_queue()
+    # 실패 안내는 큐 콜백 안 모달을 피하려고 이벤트 루프 다음 차례로
+    # 넘긴다(ISSUE-001·002). 큐를 비운 뒤 한 박자 돌려줘야 도착한다.
+    if mode != "success":
+        deadline = time.monotonic() + 5.0
+        while not failures and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.01)
+        app.processEvents()
     if mode == "success":
         assert target.read_bytes() == b"new-document" and not failures
         assert handles[0] != target and handles[0].parent == target.parent

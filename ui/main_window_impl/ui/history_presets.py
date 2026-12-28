@@ -74,8 +74,12 @@ class MainWindowUIHistoryPresetsMixin(MainWindowHost):
                 self._report_user_visible_warning(f"URL 히스토리 저장 실패: {e}")
 
 
-    def _add_to_history(self, url, tag=""):
-            """URL 히스토리에 추가 (자동 태그 매칭)"""
+    def _add_to_history(self, url, tag=None):
+            """URL 히스토리에 추가 (자동 태그 매칭)
+
+            tag=None이면 "지정 안 함"으로 보고 기존 태그를 유지하거나 자동
+            감지한다. 빈 문자열("")은 명시적 삭제로 보고 그대로 저장한다.
+            """
             normalized_url, error = validate_assembly_url(url)
             if normalized_url is None:
                 self._report_user_visible_warning(
@@ -90,7 +94,7 @@ class MainWindowUIHistoryPresetsMixin(MainWindowHost):
             existing_tag = self.url_history.get(url, "")
 
             # 태그가 없으면 자동 감지
-            if not tag:
+            if tag is None:
                 # 1. 이미 저장된 태그가 있는지 확인
                 if existing_tag:
                     tag = existing_tag
@@ -553,18 +557,29 @@ class MainWindowUIHistoryPresetsMixin(MainWindowHost):
                     committee = dict(self.committee_presets)
                     custom = dict(self.custom_presets)
 
-                    if "committee" in data and isinstance(data["committee"], dict):
-                        for name, url in data["committee"].items():
+                    # 앱 저장본은 "presets", 내보내기본은 "committee" 키를 쓴다.
+                    stored_committee: dict = {}
+                    for key in ("presets", "committee"):
+                        section = data.get(key)
+                        if isinstance(section, dict):
+                            for name, url in section.items():
+                                stored_committee.setdefault(name, url)
+
+                    pending_committee: list[tuple[str, str]] = []
+                    if stored_committee:
+                        for name, url in stored_committee.items():
                             preset_entry, _error = self._coerce_preset_entry(name, url)
                             if preset_entry is None:
                                 skipped_count += 1
                                 continue
                             normalized_name, normalized_url = preset_entry
                             if committee.get(normalized_name) != normalized_url:
-                                committee[normalized_name] = normalized_url
-                                imported_count += 1
+                                pending_committee.append(
+                                    (normalized_name, normalized_url)
+                                )
 
                     # 사용자 정의 프리셋 가져오기 (기존 것에 추가)
+                    pending_custom: list[tuple[str, str]] = []
                     if "custom" in data and isinstance(data["custom"], dict):
                         for name, url in data["custom"].items():
                             preset_entry, _error = self._coerce_preset_entry(name, url)
@@ -573,8 +588,49 @@ class MainWindowUIHistoryPresetsMixin(MainWindowHost):
                                 continue
                             normalized_name, normalized_url = preset_entry
                             if custom.get(normalized_name) != normalized_url:
-                                custom[normalized_name] = normalized_url
-                                imported_count += 1
+                                pending_custom.append(
+                                    (normalized_name, normalized_url)
+                                )
+
+                    conflicts = [
+                        name
+                        for name, _url in (*pending_committee, *pending_custom)
+                        if name in committee or name in custom
+                    ]
+                    if conflicts:
+                        seen: list[str] = []
+                        for name in conflicts:
+                            if name not in seen:
+                                seen.append(name)
+                        preview = ", ".join(seen[:5])
+                        if len(seen) > 5:
+                            preview += f" 외 {len(seen) - 5}개"
+                        if not _ui_public().QMessageBox.question(
+                            self,
+                            "프리셋 덮어쓰기 확인",
+                            f"같은 이름의 프리셋({preview})이 이미 있습니다.\n"
+                            "가져온 값으로 덮어쓰시겠습니까?\n"
+                            "(아니오를 고르면 새 항목만 추가됩니다.)",
+                            _ui_public().QMessageBox.StandardButton.Yes
+                            | _ui_public().QMessageBox.StandardButton.No,
+                            _ui_public().QMessageBox.StandardButton.No,
+                        ) == _ui_public().QMessageBox.StandardButton.Yes:
+                            pending_committee = [
+                                (name, url)
+                                for name, url in pending_committee
+                                if name not in committee
+                            ]
+                            pending_custom = [
+                                (name, url)
+                                for name, url in pending_custom
+                                if name not in custom
+                            ]
+                    for name, url in pending_committee:
+                        committee[name] = url
+                        imported_count += 1
+                    for name, url in pending_custom:
+                        custom[name] = url
+                        imported_count += 1
 
                     if imported_count > 0:
                         if not self._commit_preset_changes(committee, custom):

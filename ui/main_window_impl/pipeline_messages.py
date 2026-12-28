@@ -23,6 +23,26 @@ def _pipeline_public():
 
 PipelineMessagesBase = PipelineMessagesHost if TYPE_CHECKING else object
 
+def _version_core(value: object) -> tuple[int, ...]:
+    """버전 문자열에서 숫자 블록을 꺼낸다(비교용)."""
+    import re as _re
+
+    parts = _re.findall(r"\d+", str(value or ""))
+    try:
+        return tuple(int(part) for part in parts[:3])
+    except Exception:
+        return ()
+
+
+def _is_compatible_session_version(session_version: object, current: object) -> bool:
+    """major.minor가 같으면 패치 차이는 확인 창 없이 불러온다."""
+    session_core = _version_core(session_version)
+    current_core = _version_core(current)
+    if len(session_core) < 2 or len(current_core) < 2:
+        return False
+    return session_core[:2] == current_core[:2]
+
+
 # worker status 메시지의 선행 이모지로 상태 색상을 고른다.
 _STATUS_PREFIX_TYPES = (
     ("⚠", "warning"),
@@ -113,7 +133,9 @@ class MainWindowPipelineMessagesMixin(PipelineMessagesBase):
         if not isinstance(loaded_subtitles, list):
             return False
 
-        if session_version != Config.VERSION:
+        if session_version != Config.VERSION and not _is_compatible_session_version(
+            session_version, Config.VERSION
+        ):
             reply = pipeline_mod.QMessageBox.question(
                 self,
                 "버전 불일치",
@@ -147,7 +169,7 @@ class MainWindowPipelineMessagesMixin(PipelineMessagesBase):
         )
         if source_url:
             self.url_combo.setCurrentText(source_url)
-            self._add_to_history(source_url, committee_name)
+            self._add_to_history(source_url, committee_name or None)
             self.current_url = source_url
         else:
             try:
@@ -216,8 +238,34 @@ class MainWindowPipelineMessagesMixin(PipelineMessagesBase):
             self.last_subtitle = ""
             self._stream_start_time = None
 
+    def _in_queue_callback(self) -> bool:
+        return bool(self.__dict__.get("_in_queue_drain", False))
+
+    def _defer_after_queue_drain(self, fn) -> bool:
+        """큐 콜백 안에서 모달을 열지 않기 위한 연기 실행.
+
+        큐를 비우는 타이머 콜백 안에서 모달(`exec()`)을 열면 같은 타이머가
+        다시 돌지 않아 자막·DB 결과가 멈춘다(ISSUE-001·002). 큐 처리 중이면
+        이벤트 루프 다음 차례로 넘기고, 그 외(테스트의 직접 호출 등)에는
+        그대로 실행해 기존 동작을 유지한다.
+        """
+        if not self._in_queue_callback():
+            return False
+        def _run() -> None:
+            try:
+                fn()
+            except Exception:
+                logger.exception("지연 모달 처리 오류")
+        try:
+            QTimer.singleShot(0, _run)
+        except Exception:
+            logger.debug("지연 모달 예약 실패", exc_info=True)
+            return False
+        return True
+
     def _process_message_queue(self):
         """메시지 큐 처리 (100ms마다 호출) - 예외 처리 강화"""
+        self._in_queue_drain = True
         try:
             self._queue_drain_scheduled = False
             deadline = time.perf_counter() + 0.008
@@ -291,6 +339,8 @@ class MainWindowPipelineMessagesMixin(PipelineMessagesBase):
                 self._schedule_followup_message_queue_drain()
         except Exception as e:
             logger.error(f"큐 처리 오류: {e}")
+        finally:
+            self._in_queue_drain = False
 
     def _handle_message(self, msg_type, data):
         pipeline_mod = _pipeline_public()
@@ -367,7 +417,7 @@ class MainWindowPipelineMessagesMixin(PipelineMessagesBase):
                         ),
                     )
                     self.current_url = resolved_url
-                    self._add_to_history(resolved_url, resolved_tag)
+                    self._add_to_history(resolved_url, resolved_tag or None)
                     idx = self.url_combo.findData(resolved_url)
                     if idx >= 0:
                         self.url_combo.setCurrentIndex(idx)
@@ -389,6 +439,11 @@ class MainWindowPipelineMessagesMixin(PipelineMessagesBase):
                     duration = 3000
                 self._show_toast(str(message), str(toast_type), duration)
 
+            elif msg_type == "queue_backpressure_notice":
+                notice = data.get("message", "") if isinstance(data, dict) else data
+                self._set_status(str(notice), "warning")
+                self._show_toast(str(notice), "warning", 3000)
+
             elif msg_type == "error":
                 if bool(self.__dict__.get("_is_stopping", False)):
                     logger.info(
@@ -408,7 +463,11 @@ class MainWindowPipelineMessagesMixin(PipelineMessagesBase):
                 self._update_connection_status("disconnected")
                 self._clear_preview()
                 self._schedule_status_update(f"수집 중단: {data}", "error")
-                pipeline_mod.QMessageBox.critical(self, "오류", str(data))
+                error_text = str(data)
+                if not self._defer_after_queue_drain(
+                    lambda: pipeline_mod.QMessageBox.critical(self, "오류", error_text)
+                ):
+                    pipeline_mod.QMessageBox.critical(self, "오류", error_text)
 
             elif msg_type == "finished":
                 if isinstance(data, dict):
@@ -440,7 +499,12 @@ class MainWindowPipelineMessagesMixin(PipelineMessagesBase):
                     self._update_connection_status("disconnected")
                     rendered_error = error_message or "자막 수집이 실패했습니다."
                     self._schedule_status_update(rendered_error, "error")
-                    pipeline_mod.QMessageBox.critical(self, "오류", rendered_error)
+                    if not self._defer_after_queue_drain(
+                        lambda: pipeline_mod.QMessageBox.critical(
+                            self, "오류", rendered_error
+                        )
+                    ):
+                        pipeline_mod.QMessageBox.critical(self, "오류", rendered_error)
                     return
                 self._update_connection_status("idle")
                 summary = self._build_capture_summary_text()
@@ -542,62 +606,84 @@ class MainWindowPipelineMessagesMixin(PipelineMessagesBase):
                 self._update_operation_in_progress = False
                 err = data.get("error") if isinstance(data, dict) else str(data)
                 self._set_status(f"세션 저장 실패: {err}", "error")
-                pipeline_mod.QMessageBox.critical(self, "오류", f"세션 저장 실패: {err}")
+                save_fail_text = f"세션 저장 실패: {err}"
+                if not self._defer_after_queue_drain(
+                    lambda: pipeline_mod.QMessageBox.critical(
+                        self, "오류", save_fail_text
+                    )
+                ):
+                    pipeline_mod.QMessageBox.critical(self, "오류", save_fail_text)
 
             elif msg_type == "session_load_done":
-                if self._finish_session_load():
-                    self._set_status("세션 불러오기를 취소했습니다.", "warning")
-                    return
-                payload = data if isinstance(data, dict) else {}
-                if not self._complete_loaded_session(payload):
-                    if not payload.get("_cancelled"):
-                        self._set_status("세션 불러오기 실패", "error")
+                load_payload = data if isinstance(data, dict) else {}
+
+                def _continue_session_load_done() -> None:
+                    if self._finish_session_load():
+                        self._set_status("세션 불러오기를 취소했습니다.", "warning")
+                        return
+                    if not self._complete_loaded_session(load_payload):
+                        if not load_payload.get("_cancelled"):
+                            self._set_status("세션 불러오기 실패", "error")
+
+                if not self._defer_after_queue_drain(_continue_session_load_done):
+                    _continue_session_load_done()
 
             elif msg_type == "session_load_json_error":
-                if self._finish_session_load():
-                    return
-                info = data if isinstance(data, dict) else {}
-                path = str(info.get("path", ""))
-                err = str(info.get("error", "JSON 파싱 오류"))
-                reply = pipeline_mod.QMessageBox.question(
-                    self,
-                    "파일 손상",
-                    f"세션 파일이 손상되었습니다 (JSON 오류).\n위치: {path}\n오류: {err}\n\n"
-                    "백업 폴더를 열어 복구를 시도하시겠습니까?",
-                    pipeline_mod.QMessageBox.StandardButton.Yes
-                    | pipeline_mod.QMessageBox.StandardButton.No,
-                )
-                if reply == pipeline_mod.QMessageBox.StandardButton.Yes:
-                    backup_path = os.path.abspath(Config.BACKUP_DIR)
-                    opened = False
-                    if os.name == "nt":
-                        try:
-                            os.startfile(backup_path)  # type: ignore[attr-defined]
-                            opened = True
-                        except Exception:
-                            logger.debug("백업 폴더 열기 실패 (startfile)", exc_info=True)
-                    if not opened:
-                        try:
-                            import webbrowser
+                json_info = data if isinstance(data, dict) else {}
 
-                            webbrowser.open(f"file://{backup_path}")
-                            opened = True
-                        except Exception:
-                            logger.debug("백업 폴더 열기 fallback 실패", exc_info=True)
-                    if not opened:
-                        self._show_toast(
-                            f"백업 폴더 자동 열기 실패. 경로: {backup_path}",
-                            "warning",
-                            5000,
-                        )
-                self._set_status("세션 불러오기 실패 (JSON 오류)", "error")
+                def _continue_session_load_json_error() -> None:
+                    if self._finish_session_load():
+                        return
+                    path = str(json_info.get("path", ""))
+                    err = str(json_info.get("error", "JSON 파싱 오류"))
+                    reply = pipeline_mod.QMessageBox.question(
+                        self,
+                        "파일 손상",
+                        f"세션 파일이 손상되었습니다 (JSON 오류).\n위치: {path}\n오류: {err}\n\n"
+                        "백업 폴더를 열어 복구를 시도하시겠습니까?",
+                        pipeline_mod.QMessageBox.StandardButton.Yes
+                        | pipeline_mod.QMessageBox.StandardButton.No,
+                    )
+                    if reply == pipeline_mod.QMessageBox.StandardButton.Yes:
+                        backup_path = os.path.abspath(Config.BACKUP_DIR)
+                        opened = False
+                        if os.name == "nt":
+                            try:
+                                os.startfile(backup_path)  # type: ignore[attr-defined]
+                                opened = True
+                            except Exception:
+                                logger.debug("백업 폴더 열기 실패 (startfile)", exc_info=True)
+                        if not opened:
+                            try:
+                                import webbrowser
+
+                                webbrowser.open(f"file://{backup_path}")
+                                opened = True
+                            except Exception:
+                                logger.debug("백업 폴더 열기 fallback 실패", exc_info=True)
+                        if not opened:
+                            self._show_toast(
+                                f"백업 폴더 자동 열기 실패. 경로: {backup_path}",
+                                "warning",
+                                5000,
+                            )
+                    self._set_status("세션 불러오기 실패 (JSON 오류)", "error")
+
+                if not self._defer_after_queue_drain(_continue_session_load_json_error):
+                    _continue_session_load_json_error()
 
             elif msg_type == "session_load_failed":
                 if self._finish_session_load():
                     return
                 err = data.get("error") if isinstance(data, dict) else str(data)
                 self._set_status(f"세션 불러오기 실패: {err}", "error")
-                pipeline_mod.QMessageBox.critical(self, "오류", f"불러오기 실패: {err}")
+                load_fail_text = f"불러오기 실패: {err}"
+                if not self._defer_after_queue_drain(
+                    lambda: pipeline_mod.QMessageBox.critical(
+                        self, "오류", load_fail_text
+                    )
+                ):
+                    pipeline_mod.QMessageBox.critical(self, "오류", load_fail_text)
 
             elif msg_type == "session_load_progress":
                 self._handle_session_load_progress(data if isinstance(data, dict) else {})
@@ -660,25 +746,37 @@ class MainWindowPipelineMessagesMixin(PipelineMessagesBase):
                 self._schedule_status_update(
                     "자막을 찾지 못해 수집을 종료했습니다", "warning"
                 )
-                msg_box = pipeline_mod.QMessageBox(self)
-                msg_box.setWindowTitle("자막을 찾을 수 없습니다")
-                msg_box.setIcon(pipeline_mod.QMessageBox.Icon.Warning)
-                msg_box.setText(str(data))
-                msg_box.setStandardButtons(
-                    pipeline_mod.QMessageBox.StandardButton.Open
-                    | pipeline_mod.QMessageBox.StandardButton.Ok
-                )
-                open_button = msg_box.button(pipeline_mod.QMessageBox.StandardButton.Open)
-                if open_button is not None:
-                    open_button.setText("🌐 사이트 열기")
-                ok_button = msg_box.button(pipeline_mod.QMessageBox.StandardButton.Ok)
-                if ok_button is not None:
-                    ok_button.setText("확인")
-                result = msg_box.exec()
-                if result == pipeline_mod.QMessageBox.StandardButton.Open:
-                    import webbrowser
+                subtitle_notice = str(data)
 
-                    webbrowser.open("https://assembly.webcast.go.kr")
+                def _show_subtitle_notice() -> None:
+                    notice_box = pipeline_mod.QMessageBox(self)
+                    notice_box.setWindowTitle("자막을 찾을 수 없습니다")
+                    notice_box.setIcon(pipeline_mod.QMessageBox.Icon.Warning)
+                    notice_box.setText(subtitle_notice)
+                    notice_box.setStandardButtons(
+                        pipeline_mod.QMessageBox.StandardButton.Open
+                        | pipeline_mod.QMessageBox.StandardButton.Ok
+                    )
+                    open_btn = notice_box.button(
+                        pipeline_mod.QMessageBox.StandardButton.Open
+                    )
+                    if open_btn is not None:
+                        open_btn.setText("🌐 사이트 열기")
+                    ok_btn = notice_box.button(
+                        pipeline_mod.QMessageBox.StandardButton.Ok
+                    )
+                    if ok_btn is not None:
+                        ok_btn.setText("확인")
+                    if (
+                        notice_box.exec()
+                        == pipeline_mod.QMessageBox.StandardButton.Open
+                    ):
+                        import webbrowser
+
+                        webbrowser.open("https://assembly.webcast.go.kr")
+
+                if not self._defer_after_queue_drain(_show_subtitle_notice):
+                    _show_subtitle_notice()
 
             elif msg_type == "connection_status":
                 status = data.get("status", "disconnected")
@@ -723,8 +821,13 @@ class MainWindowPipelineMessagesMixin(PipelineMessagesBase):
                 self._show_toast("재연결 성공!", "success", 2000)
 
             elif msg_type == "hwp_save_failed":
-                error = data.get("error") if isinstance(data, dict) else data
-                self._handle_hwp_save_failure(error)
+                hwp_error = data.get("error") if isinstance(data, dict) else data
+
+                def _continue_hwp_save_failed() -> None:
+                    self._handle_hwp_save_failure(hwp_error)
+
+                if not self._defer_after_queue_drain(_continue_hwp_save_failed):
+                    _continue_hwp_save_failed()
 
             elif msg_type == "db_task_result":
                 task_name = data.get("task") if isinstance(data, dict) else None
@@ -732,7 +835,14 @@ class MainWindowPipelineMessagesMixin(PipelineMessagesBase):
                 context = data.get("context") if isinstance(data, dict) else {}
                 if task_name:
                     self._db_tasks_inflight.discard(task_name)
-                    self._handle_db_task_result(task_name, result, context or {})
+
+                    def _continue_db_task_result() -> None:
+                        self._handle_db_task_result(
+                            task_name, result, context or {}
+                        )
+
+                    if not self._defer_after_queue_drain(_continue_db_task_result):
+                        _continue_db_task_result()
 
             elif msg_type == "db_session_load_progress":
                 info = data if isinstance(data, dict) else {}
@@ -745,30 +855,49 @@ class MainWindowPipelineMessagesMixin(PipelineMessagesBase):
                 )
 
             elif msg_type == "update_manifest_ready":
-                info = data if isinstance(data, dict) else {}
-                self._handle_update_manifest_ready(
-                    info.get("manifest"),
-                    interactive=bool(info.get("interactive", True)),
-                )
+                update_info = data if isinstance(data, dict) else {}
+
+                def _continue_update_manifest_ready() -> None:
+                    self._handle_update_manifest_ready(
+                        update_info.get("manifest"),
+                        interactive=bool(update_info.get("interactive", True)),
+                    )
+
+                if not self._defer_after_queue_drain(_continue_update_manifest_ready):
+                    _continue_update_manifest_ready()
 
             elif msg_type == "update_install_ready":
-                self._handle_update_install_ready(
-                    data if isinstance(data, dict) else {}
-                )
+                install_info = data if isinstance(data, dict) else {}
+
+                def _continue_update_install_ready() -> None:
+                    self._handle_update_install_ready(install_info)
+
+                if not self._defer_after_queue_drain(_continue_update_install_ready):
+                    _continue_update_install_ready()
 
             elif msg_type == "update_not_available":
-                info = data if isinstance(data, dict) else {}
-                self._handle_update_not_available(
-                    interactive=bool(info.get("interactive", True))
-                )
+                no_update_info = data if isinstance(data, dict) else {}
+
+                def _continue_update_not_available() -> None:
+                    self._handle_update_not_available(
+                        interactive=bool(no_update_info.get("interactive", True))
+                    )
+
+                if not self._defer_after_queue_drain(_continue_update_not_available):
+                    _continue_update_not_available()
                 return
 
             elif msg_type in ("update_check_failed", "update_install_failed"):
-                info = data if isinstance(data, dict) else {}
-                self._handle_update_failure(
-                    str(info.get("error", "unknown update error")),
-                    interactive=bool(info.get("interactive", True)),
-                )
+                update_fail_info = data if isinstance(data, dict) else {}
+
+                def _continue_update_failure() -> None:
+                    self._handle_update_failure(
+                        str(update_fail_info.get("error", "unknown update error")),
+                        interactive=bool(update_fail_info.get("interactive", True)),
+                    )
+
+                if not self._defer_after_queue_drain(_continue_update_failure):
+                    _continue_update_failure()
                 return
 
             elif msg_type == "db_task_error":
@@ -784,7 +913,12 @@ class MainWindowPipelineMessagesMixin(PipelineMessagesBase):
                 )
                 context = data.get("context") if isinstance(data, dict) else {}
                 self._db_tasks_inflight.discard(task_name)
-                self._handle_db_task_error(task_name, error, context or {})
+
+                def _continue_db_task_error() -> None:
+                    self._handle_db_task_error(task_name, error, context or {})
+
+                if not self._defer_after_queue_drain(_continue_db_task_error):
+                    _continue_db_task_error()
 
             elif msg_type == "runtime_segment_flush_done":
                 payload = data if isinstance(data, dict) else {}

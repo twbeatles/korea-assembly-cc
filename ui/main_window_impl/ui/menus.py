@@ -80,7 +80,7 @@ class MainWindowUIMenuMixin(MainWindowHost):
 
             exit_action = QAction("종료", self)
             exit_action.setShortcut("Ctrl+Q")
-            exit_action.triggered.connect(self.close)
+            exit_action.triggered.connect(self._quit_from_tray)
             file_menu.addAction(exit_action)
 
             # 편집 메뉴

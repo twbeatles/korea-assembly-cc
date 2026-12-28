@@ -130,23 +130,52 @@ def _split_entry_by_sentences(
     entry: SubtitleEntry,
     boundary_before: bool = False,
 ) -> list[tuple[SubtitleEntry, bool]]:
+    from datetime import timedelta
+
     sentences = _split_sentences(entry.text)
     if not sentences:
         return []
     if len(sentences) == 1 and sentences[0] == entry.text.strip():
         return [(entry.clone(), boundary_before)]
 
+    start = entry.start_time
+    end = entry.end_time
+    base = start if isinstance(start, datetime) else entry.timestamp
+    lengths = [max(1, len(sentence)) for sentence in sentences]
+    total_chars = sum(lengths)
+    if (
+        isinstance(start, datetime)
+        and isinstance(end, datetime)
+        and end > start
+    ):
+        total_seconds = (end - start).total_seconds()
+    else:
+        # 시각 정보가 없으면 문장마다 기본 3초씩 순서대로 배치해
+        # 내보내기 fallback이 같은 시각에 겹치지 않게 한다.
+        total_seconds = 3.0 * len(sentences)
+        start = base
+        end = base + timedelta(seconds=total_seconds)
+
+    assert isinstance(start, datetime)
+    cursor = start
     pieces: list[tuple[SubtitleEntry, bool]] = []
     for index, sentence in enumerate(sentences):
+        if index == len(sentences) - 1:
+            piece_end = end
+        else:
+            share = lengths[index] / total_chars
+            piece_end = cursor + timedelta(seconds=total_seconds * share)
         piece = _clone_entry(
             entry,
             text=sentence,
-            timestamp=entry.timestamp,
+            timestamp=cursor,
             preserve_entry_id=False,
         )
-        piece.start_time = entry.start_time if index == 0 else None
-        piece.end_time = entry.end_time if index == len(sentences) - 1 else None
+        piece.start_time = cursor
+        piece.end_time = piece_end
         pieces.append((piece, boundary_before if index == 0 else False))
+        assert isinstance(piece_end, datetime)
+        cursor = piece_end
     return pieces
 
 

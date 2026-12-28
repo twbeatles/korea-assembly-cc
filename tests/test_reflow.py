@@ -98,10 +98,21 @@ def test_reflow_sentence_split_assigns_edge_timings_only():
     result = reflow_subtitles([entry])
 
     assert [item.text for item in result] == ["첫 문장.", "둘째 문장?"]
+    # PROJECT_AUDIT 2026-12-28 ISSUE-005: SRT/VTT 겹침을 막기 위해 원본
+    # 구간을 문장 길이 비율로 나눠 각 조각에 시작·끝 시각을 준다.
     assert result[0].start_time == entry.start_time
-    assert result[0].end_time is None
-    assert result[1].start_time is None
+    assert result[0].end_time == result[1].start_time
+    assert (
+        result[0].start_time is not None
+        and result[0].end_time is not None
+        and result[0].end_time > result[0].start_time
+    )
     assert result[1].end_time == entry.end_time
+    assert (
+        result[1].start_time is not None
+        and result[1].end_time is not None
+        and result[1].end_time > result[1].start_time
+    )
     assert all(item.entry_id != entry.entry_id for item in result)
 
 

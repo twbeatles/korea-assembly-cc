@@ -241,6 +241,24 @@ class MainWindowDatabaseWorkerMixin(MainWindowHost):
         ) -> None:
             """DB 비동기 작업 완료 처리 (UI 스레드)."""
             context = context or {}
+            # 결과 안에는 모달(`exec()`)을 여는 분기가 있다. 큐 콜백 안에서
+            # 열면 같은 queue_timer가 다시 돌지 않아 자막·DB 결과가 멈추므로
+            # (ISSUE-001) 큐 처리 중이면 이벤트 루프 다음 차례로 넘긴다.
+            in_queue = getattr(self, "_in_queue_callback", None)
+            if callable(in_queue) and bool(in_queue()):
+                defer = getattr(self, "_defer_after_queue_drain", None)
+                if callable(defer):
+                    deferred_name = task_name
+                    deferred_result = result
+                    deferred_context = dict(context)
+
+                    def _continue_db_task_result() -> None:
+                        self._handle_db_task_result(
+                            deferred_name, deferred_result, deferred_context
+                        )
+
+                    if bool(defer(_continue_db_task_result)):
+                        return
             if isinstance(result, DatabaseOperationResult):
                 if not result.ok:
                     self._handle_db_task_error(
@@ -454,6 +472,23 @@ class MainWindowDatabaseWorkerMixin(MainWindowHost):
         ) -> None:
             """DB 비동기 작업 실패 처리 (UI 스레드)."""
             context = context or {}
+            # 끝에는 확인 모달이 있어 ISSUE-001과 같은 이유로 큐 처리 중이면
+            # 이벤트 루프 다음 차례로 넘긴다.
+            in_queue = getattr(self, "_in_queue_callback", None)
+            if callable(in_queue) and bool(in_queue()):
+                defer = getattr(self, "_defer_after_queue_drain", None)
+                if callable(defer):
+                    deferred_name = task_name
+                    deferred_error = error
+                    deferred_context = dict(context)
+
+                    def _continue_db_task_error() -> None:
+                        self._handle_db_task_error(
+                            deferred_name, deferred_error, deferred_context
+                        )
+
+                    if bool(defer(_continue_db_task_error)):
+                        return
             if task_name == "db_committee_list":
                 # 위원회 목록 캐시는 best-effort라 조용히 무시한다.
                 return

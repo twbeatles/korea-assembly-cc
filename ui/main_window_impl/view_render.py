@@ -208,6 +208,11 @@ class MainWindowViewRenderMixin(ViewRenderBase):
         self._insert_highlighted_text(cursor, text)
         return text_start, cursor.position()
 
+    @staticmethod
+    def _utf16_len(value: str) -> int:
+        # QTextCursor 위치는 UTF-16 단위라서 이모지 등 non-BMP 문자는 2칸이다.
+        return len(str(value or "").encode("utf-16-le", errors="surrogatepass")) // 2
+
     def _patch_last_render_chunk(self, text: str) -> tuple[bool, tuple[int, int] | None]:
         specs = getattr(self, "_last_render_chunk_specs", [])
         if not specs:
@@ -218,7 +223,7 @@ class MainWindowViewRenderMixin(ViewRenderBase):
             return False, None
 
         start_pos = sum(
-            len(sep) + len(prefix) + len(chunk_text)
+            self._utf16_len(sep) + self._utf16_len(prefix) + self._utf16_len(chunk_text)
             for sep, prefix, chunk_text in specs[:-1]
         )
         cursor = self.subtitle_text.textCursor()
@@ -415,15 +420,42 @@ class MainWindowViewRenderMixin(ViewRenderBase):
                 self._rendered_entry_text_spans = spans
 
         else:
-            cursor = self.subtitle_text.textCursor()
-            cursor.movePosition(QTextCursor.MoveOperation.End)
-            if previous_visible_count == 0:
-                self._apply_caption_block_format(cursor)
             chunk_specs = list(getattr(self, "_last_render_chunk_specs", []))
             text_spans = dict(getattr(self, "_rendered_entry_text_spans", {}))
             last_printed_ts = self._last_printed_ts
 
+            # 마지막 줄 수정과 새 줄 추가가 한 번에 오면 앞줄 옛 내용이 남는다.
+            # 덧붙이기 전에 직전 마지막 항목이 바뀌었는지 확인하고 다르면
+            # 그 항목부터 다시 그린다.
             start_local_idx = min(previous_visible_count, visible_count)
+            if (
+                previous_visible_count > 0
+                and visible_count >= previous_visible_count
+                and chunk_specs
+                and len(subtitles_copy) >= previous_visible_count
+            ):
+                prev_last_text = subtitles_copy[previous_visible_count - 1].text
+                if prev_last_text != self._last_rendered_last_text:
+                    patched, span = self._patch_last_render_chunk(prev_last_text)
+                    if not patched:
+                        self._render_subtitles(force_full=True)
+                        return
+                    if span is not None:
+                        spans = dict(
+                            getattr(self, "_rendered_entry_text_spans", {})
+                        )
+                        spans[render_offset + previous_visible_count - 1] = span
+                        text_spans = spans
+                    chunk_specs = list(
+                        getattr(self, "_last_render_chunk_specs", [])
+                    )
+                    last_printed_ts = self._last_printed_ts
+                    start_local_idx = previous_visible_count
+
+            cursor = self.subtitle_text.textCursor()
+            cursor.movePosition(QTextCursor.MoveOperation.End)
+            if previous_visible_count == 0:
+                self._apply_caption_block_format(cursor)
             for local_idx in range(start_local_idx, visible_count):
                 entry = subtitles_copy[local_idx]
                 prev_entry = subtitles_copy[local_idx - 1] if local_idx > 0 else None
